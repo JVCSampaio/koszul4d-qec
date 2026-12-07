@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "koszul4d-qec"
+version = "0.1.0"
+description = "High-rate 4D Multivariate Koszul single-shot qLDPC codes, interleaved anti-hook Stim circuits, exact 128-bit distance certification, and streaming Zero-OSD Relay-BP decoding."
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.10"
+authors = [
+    {name = "Joao Vitor Sampaio"}
+]
+dependencies = [
+    "numpy>=1.24",
+    "stim>=1.14",
+]
+
+[project.optional-dependencies]
+plots = ["matplotlib>=3.7"]
+
+[tool.setuptools.packages.find]
+where = ["python"]

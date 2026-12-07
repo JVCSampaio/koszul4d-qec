@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+*.dll
+*.lib
+*.exp
+*.so
+*.dylib
+*.o
+*.obj
+.DS_Store
+Thumbs.db

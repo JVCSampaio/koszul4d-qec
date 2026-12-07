@@ -1,0 +1,50 @@
+#include "koszul4d_qec.hpp"
+
+#if defined(_WIN32)
+  #define K4D_EXPORT extern "C" __declspec(dllexport)
+#else
+  #define K4D_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
+
+K4D_EXPORT int k4d_cert128_mitm(
+    int m, int n, int k,
+    const uint8_t* H, const uint8_t* L,
+    int max_w, const int* reps, int n_reps, int* out_witness
+) {
+    return koszul4d::certify_exact_distance_128(m, n, k, H, L, max_w, reps, n_reps, out_witness);
+}
+
+K4D_EXPORT void* k4d_decoder_create(
+    int m, int n, const uint8_t* H,
+    int pre_it, int n_legs, int leg_it, int stop_nconv, int osd_fb,
+    float alpha, float g0, float g_lo, float g_hi
+) {
+    return new koszul4d::DecoderGraph(m, n, H, pre_it, n_legs, leg_it, stop_nconv, osd_fb, alpha, g0, g_lo, g_hi);
+}
+
+K4D_EXPORT void k4d_decoder_destroy(void* h) {
+    delete static_cast<koszul4d::DecoderGraph*>(h);
+}
+
+K4D_EXPORT uint64_t k4d_decoder_memory_bytes(void* h) {
+    return static_cast<uint64_t>(static_cast<koszul4d::DecoderGraph*>(h)->single_worker_memory_bytes());
+}
+
+K4D_EXPORT int k4d_decode_batch(
+    void* h, int B, const uint8_t* syns,
+    float llr_scalar, const float* llr_vec,
+    uint8_t* e_hats, int num_threads, float* out_lat_us
+) {
+    const auto* g = static_cast<const koszul4d::DecoderGraph*>(h);
+    return koszul4d::decode_batch_mt(*g, B, syns, llr_scalar, llr_vec, e_hats, num_threads, out_lat_us);
+}
+
+K4D_EXPORT void k4d_sparse_xor_matmul(
+    int B, int n_cols, int n_rows,
+    const uint8_t* E,
+    const int* col_off,
+    const int* col_rows,
+    uint8_t* out
+) {
+    koszul4d::sparse_xor_matmul(B, n_cols, n_rows, E, col_off, col_rows, out);
+}

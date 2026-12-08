@@ -16,6 +16,8 @@ from koszul4d_qec import (
     build_4d_koszul_108_12_8,
     build_4d_koszul_126_12_7,
     build_4d_koszul_144_12_8,
+    build_4d_koszul_180_12_10,
+    build_4d_koszul_216_12_12,
     build_depth7_bb_stim,
     build_depth8_cubical_stim,
     build_depth12_koszul_stim,
@@ -26,6 +28,7 @@ from koszul4d_qec import (
     connected_components_tanner,
     count_4cycles,
     extract_logical_basis,
+    has_avx2_simd,
     independent_rows,
     rank_mod2,
 )
@@ -33,11 +36,13 @@ from koszul4d_qec import (
 
 def main():
     t0 = time.perf_counter()
-    print("=" * 98)
-    print("koszul4d-qec FAST EXACT VERIFICATION (128-bit MITM + Hodge Duality + Stim 1.16 Determinism)")
-    print("=" * 98)
+    print("=" * 100)
+    print(f"koszul4d-qec v0.2.0 FAST EXACT VERIFICATION (128-bit MITM + Hodge + Stim 1.16 | AVX2={has_avx2_simd()})")
+    print("=" * 100)
 
     koszul_codes = [
+        build_4d_koszul_216_12_12(),
+        build_4d_koszul_180_12_10(),
         build_4d_koszul_144_12_8(),
         build_4d_koszul_126_12_7(),
         build_4d_koszul_90_12_8(),
@@ -63,6 +68,8 @@ def main():
 
     print("\nBaselines & Stim 1.16 Interleaved Schedule Determinism (X & Z, 200 shots, p=0):")
     checks = [
+        ("4D-Koszul [[216,12,12]] (Depth-12)", lambda b: build_depth12_koszul_stim(build_4d_koszul_216_12_12(), 2, 0.0, b)),
+        ("4D-Koszul [[180,12,10]] (Depth-12)", lambda b: build_depth12_koszul_stim(build_4d_koszul_180_12_10(), 2, 0.0, b)),
         ("4D-Koszul [[144,12,8]] (Depth-12)", lambda b: build_depth12_koszul_stim(build_4d_koszul_144_12_8(), 2, 0.0, b)),
         ("4D-Koszul [[126,12,7]] (Depth-12)", lambda b: build_depth12_koszul_stim(build_4d_koszul_126_12_7(), 2, 0.0, b)),
         ("MS 4D-Hadamard [[96,6,8]] (Depth-8)", lambda b: build_depth8_cubical_stim(build_ms_4d_hadamard_96_6_8(), 2, 0.0, b)),

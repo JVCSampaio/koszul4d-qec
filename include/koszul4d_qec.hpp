@@ -11,11 +11,16 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <numeric>
 #include <random>
 #include <thread>
 #include <vector>
+
+#if defined(__AVX2__)
+  #include <immintrin.h>
+#endif
 
 namespace koszul4d {
 
@@ -636,6 +641,470 @@ inline void sparse_xor_matmul(
             }
         }
     }
+}
+
+// =============================================================================
+// 3. Portable AVX2 / Auto-Vectorized 8-Lane Parallel-Ensemble Zero-OSD Relay-BP
+//    + 2-Level Guided BP-Decimation (Bounded Tail Latency, 0% OSD Matrix Inversion)
+// =============================================================================
+inline int has_avx2_simd() {
+#if defined(__AVX2__)
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+#if defined(__AVX2__)
+struct F32x8 {
+    __m256 v;
+    static inline F32x8 set1(float x) { return {_mm256_set1_ps(x)}; }
+    static inline F32x8 zero() { return {_mm256_setzero_ps()}; }
+    static inline F32x8 load(const float* p) { return {_mm256_load_ps(p)}; }
+    inline void store(float* p) const { _mm256_store_ps(p, v); }
+    inline F32x8 operator+(F32x8 o) const { return {_mm256_add_ps(v, o.v)}; }
+    inline F32x8 operator-(F32x8 o) const { return {_mm256_sub_ps(v, o.v)}; }
+    inline F32x8 operator*(F32x8 o) const { return {_mm256_mul_ps(v, o.v)}; }
+    inline F32x8 abs_val() const { return {_mm256_andnot_ps(_mm256_set1_ps(-0.0f), v)}; }
+    inline F32x8 sign_bit() const { return {_mm256_and_ps(v, _mm256_set1_ps(-0.0f))}; }
+    static inline F32x8 bxor(F32x8 a, F32x8 b) { return {_mm256_xor_ps(a.v, b.v)}; }
+    static inline F32x8 bor(F32x8 a, F32x8 b) { return {_mm256_or_ps(a.v, b.v)}; }
+    static inline F32x8 vmin(F32x8 a, F32x8 b) { return {_mm256_min_ps(a.v, b.v)}; }
+    static inline F32x8 vmax(F32x8 a, F32x8 b) { return {_mm256_max_ps(a.v, b.v)}; }
+    static inline F32x8 fmadd(F32x8 a, F32x8 b, F32x8 c) {
+#if defined(__FMA__)
+        return {_mm256_fmadd_ps(a.v, b.v, c.v)};
+#else
+        return {_mm256_add_ps(_mm256_mul_ps(a.v, b.v), c.v)};
+#endif
+    }
+    static inline void update_min12(F32x8 aq, F32x8& min1, F32x8& min2) {
+        __m256 lt1 = _mm256_cmp_ps(aq.v, min1.v, _CMP_LT_OQ);
+        min2.v = _mm256_blendv_ps(_mm256_min_ps(min2.v, aq.v), min1.v, lt1);
+        min1.v = _mm256_blendv_ps(min1.v, aq.v, lt1);
+    }
+    static inline F32x8 select_excl_min(F32x8 aq, F32x8 min1, F32x8 min2) {
+        __m256 eq = _mm256_cmp_ps(aq.v, min1.v, _CMP_EQ_OQ);
+        return {_mm256_blendv_ps(min1.v, min2.v, eq)};
+    }
+    inline uint8_t neg_mask() const { return static_cast<uint8_t>(_mm256_movemask_ps(v)); }
+};
+#else
+struct alignas(32) F32x8 {
+    float v[8];
+    static inline F32x8 set1(float x) { F32x8 r; for (int i = 0; i < 8; ++i) r.v[i] = x; return r; }
+    static inline F32x8 zero() { return set1(0.0f); }
+    static inline F32x8 load(const float* p) { F32x8 r; std::memcpy(r.v, p, 8 * sizeof(float)); return r; }
+    inline void store(float* p) const { std::memcpy(p, v, 8 * sizeof(float)); }
+    inline F32x8 operator+(F32x8 o) const { F32x8 r; for (int i = 0; i < 8; ++i) r.v[i] = v[i] + o.v[i]; return r; }
+    inline F32x8 operator-(F32x8 o) const { F32x8 r; for (int i = 0; i < 8; ++i) r.v[i] = v[i] - o.v[i]; return r; }
+    inline F32x8 operator*(F32x8 o) const { F32x8 r; for (int i = 0; i < 8; ++i) r.v[i] = v[i] * o.v[i]; return r; }
+    inline F32x8 abs_val() const { F32x8 r; for (int i = 0; i < 8; ++i) r.v[i] = std::fabs(v[i]); return r; }
+    inline F32x8 sign_bit() const {
+        F32x8 r;
+        for (int i = 0; i < 8; ++i) r.v[i] = std::signbit(v[i]) ? -0.0f : 0.0f;
+        return r;
+    }
+    static inline F32x8 bxor(F32x8 a, F32x8 b) {
+        F32x8 r;
+        for (int i = 0; i < 8; ++i) {
+            uint32_t ua, ub, ur;
+            std::memcpy(&ua, &a.v[i], 4); std::memcpy(&ub, &b.v[i], 4);
+            ur = ua ^ ub; std::memcpy(&r.v[i], &ur, 4);
+        }
+        return r;
+    }
+    static inline F32x8 bor(F32x8 a, F32x8 b) {
+        F32x8 r;
+        for (int i = 0; i < 8; ++i) {
+            uint32_t ua, ub, ur;
+            std::memcpy(&ua, &a.v[i], 4); std::memcpy(&ub, &b.v[i], 4);
+            ur = ua | ub; std::memcpy(&r.v[i], &ur, 4);
+        }
+        return r;
+    }
+    static inline F32x8 vmin(F32x8 a, F32x8 b) { F32x8 r; for (int i = 0; i < 8; ++i) r.v[i] = (a.v[i] < b.v[i]) ? a.v[i] : b.v[i]; return r; }
+    static inline F32x8 vmax(F32x8 a, F32x8 b) { F32x8 r; for (int i = 0; i < 8; ++i) r.v[i] = (a.v[i] > b.v[i]) ? a.v[i] : b.v[i]; return r; }
+    static inline F32x8 fmadd(F32x8 a, F32x8 b, F32x8 c) { F32x8 r; for (int i = 0; i < 8; ++i) r.v[i] = a.v[i] * b.v[i] + c.v[i]; return r; }
+    static inline void update_min12(F32x8 aq, F32x8& min1, F32x8& min2) {
+        for (int i = 0; i < 8; ++i) {
+            if (aq.v[i] < min1.v[i]) { min2.v[i] = min1.v[i]; min1.v[i] = aq.v[i]; }
+            else if (aq.v[i] < min2.v[i]) { min2.v[i] = aq.v[i]; }
+        }
+    }
+    static inline F32x8 select_excl_min(F32x8 aq, F32x8 min1, F32x8 min2) {
+        F32x8 r;
+        for (int i = 0; i < 8; ++i) r.v[i] = (aq.v[i] == min1.v[i]) ? min2.v[i] : min1.v[i];
+        return r;
+    }
+    inline uint8_t neg_mask() const {
+        uint8_t m = 0;
+        for (int i = 0; i < 8; ++i) if (std::signbit(v[i])) m |= uint8_t(1u << i);
+        return m;
+    }
+};
+#endif
+
+struct AlignedF32x8 {
+    F32x8* ptr = nullptr;
+    size_t count = 0;
+
+    AlignedF32x8() = default;
+    explicit AlignedF32x8(size_t n) { resize(n); }
+    ~AlignedF32x8() { reset(); }
+    AlignedF32x8(const AlignedF32x8&) = delete;
+    AlignedF32x8& operator=(const AlignedF32x8&) = delete;
+
+    void reset() {
+        if (ptr) {
+#if defined(_WIN32)
+            _aligned_free(ptr);
+#else
+            std::free(ptr);
+#endif
+            ptr = nullptr;
+            count = 0;
+        }
+    }
+    void resize(size_t n) {
+        reset();
+        if (n == 0) return;
+        count = n;
+        size_t bytes = n * sizeof(F32x8);
+#if defined(_WIN32)
+        ptr = static_cast<F32x8*>(_aligned_malloc(bytes, 32));
+#else
+        if (posix_memalign(reinterpret_cast<void**>(&ptr), 32, bytes) != 0) ptr = nullptr;
+#endif
+        if (ptr) std::memset(ptr, 0, bytes);
+    }
+    inline F32x8& operator[](size_t i) { return ptr[i]; }
+    inline const F32x8& operator[](size_t i) const { return ptr[i]; }
+};
+
+struct Simd8Graph {
+    int m = 0, n = 0, nnz = 0, max_deg = 0;
+    int wave1_it = 18, wave2_it = 18, decim1_it = 14, decim2_it = 14;
+    int n_waves = 2, n_decim_rounds = 2;
+
+    std::vector<int> c_off, c_var, chk_deg;
+    AlignedF32x8 gam_w0, gam_w1, gam_d1, gam_d2;
+    F32x8 alpha_w0, alpha_w1, alpha_d1, alpha_d2;
+
+    Simd8Graph(int num_checks, int num_vars, const uint8_t* H_rm,
+               int w1_it, int w2_it, int d1_it, int d2_it, int nw, int nd)
+        : m(num_checks), n(num_vars),
+          wave1_it(w1_it), wave2_it(w2_it), decim1_it(d1_it), decim2_it(d2_it),
+          n_waves(nw), n_decim_rounds(nd),
+          c_off(num_checks + 1, 0), chk_deg(num_checks, 0),
+          gam_w0(num_vars), gam_w1(num_vars), gam_d1(num_vars), gam_d2(num_vars) {
+        nnz = 0;
+        max_deg = 0;
+        for (int c = 0; c < m; ++c) {
+            const uint8_t* row = H_rm + size_t(c) * n;
+            c_off[c] = nnz;
+            int d = 0;
+            for (int v = 0; v < n; ++v) {
+                if (row[v] & 1u) { c_var.push_back(v); ++d; ++nnz; }
+            }
+            chk_deg[c] = d;
+            if (d > max_deg) max_deg = d;
+        }
+        c_off[m] = nnz;
+
+        alignas(32) float a0[8] = {0.625f, 0.58f, 0.625f, 0.66f, 0.70f, 0.75f, 0.60f, 0.68f};
+        alignas(32) float a1[8] = {0.65f,  0.55f, 0.625f, 0.72f, 0.78f, 0.82f, 0.60f, 0.68f};
+        alignas(32) float ad[8] = {0.625f, 0.625f, 0.625f, 0.625f, 0.625f, 0.625f, 0.625f, 0.625f};
+        alpha_w0 = F32x8::load(a0);
+        alpha_w1 = F32x8::load(a1);
+        alpha_d1 = F32x8::load(ad);
+        alpha_d2 = F32x8::load(ad);
+
+        std::mt19937 rng(0x41565832u);
+        std::uniform_real_distribution<float> d_wide(-0.24f, 0.66f);
+        std::uniform_real_distribution<float> d_mild(-0.15f, 0.55f);
+        std::uniform_real_distribution<float> d_agg(-0.35f, 0.75f);
+
+        alignas(32) float gbuf[8];
+        for (int v = 0; v < n; ++v) {
+            gbuf[0] = 0.10f;
+            for (int l = 1; l < 8; ++l) gbuf[l] = d_wide(rng);
+            gam_w0[v] = F32x8::load(gbuf);
+            for (int l = 0; l < 8; ++l) gbuf[l] = (l < 4) ? d_wide(rng) : d_agg(rng);
+            gam_w1[v] = F32x8::load(gbuf);
+            for (int l = 0; l < 8; ++l) gbuf[l] = d_mild(rng);
+            gam_d1[v] = F32x8::load(gbuf);
+            for (int l = 0; l < 8; ++l) gbuf[l] = d_wide(rng);
+            gam_d2[v] = F32x8::load(gbuf);
+        }
+    }
+
+    size_t single_worker_memory_bytes() const {
+        size_t bytes = 0;
+        bytes += (c_off.size() + c_var.size() + chk_deg.size()) * sizeof(int);
+        bytes += size_t(4) * n * sizeof(F32x8);
+        bytes += (size_t(nnz) + size_t(3) * n) * sizeof(F32x8);
+        bytes += size_t(3) * n * sizeof(uint8_t) + size_t(n) * sizeof(float);
+        return bytes;
+    }
+};
+
+struct Simd8Worker {
+    const Simd8Graph& g;
+    AlignedF32x8 r_c2v, posterior, prior_cur, base_prior, q_buf, aq_buf;
+    std::vector<uint8_t> cand_mask, best_e, min_syn_e, var_seen;
+    std::vector<float> best_unconv_post;
+    std::vector<int> cand_vars;
+
+    explicit Simd8Worker(const Simd8Graph& graph)
+        : g(graph),
+          r_c2v(graph.nnz), posterior(graph.n), prior_cur(graph.n), base_prior(graph.n),
+          q_buf(std::max(graph.max_deg, 16)), aq_buf(std::max(graph.max_deg, 16)),
+          cand_mask(graph.n, 0), best_e(graph.n, 0), min_syn_e(graph.n, 0),
+          var_seen(graph.n, 0), best_unconv_post(graph.n, 0.0f) {
+        cand_vars.reserve(graph.n);
+    }
+
+    uint8_t run_wave(
+        const uint8_t* syn, const float* llr_vec, float llr_scalar,
+        const AlignedF32x8& gam_ens, F32x8 alpha_v,
+        int max_it, int extra_it_after_conv,
+        float& best_cost, int& best_unsat_cnt, int& best_unsat_lane_out,
+        const int* pin_v1, int pin_v0_all
+    ) {
+        const F32x8 SIGN_MASK = F32x8::set1(-0.0f);
+        const F32x8 INF_V = F32x8::set1(1e30f);
+        const F32x8 ONE_V = F32x8::set1(1.0f);
+        const F32x8 CLAMP_HI = F32x8::set1(50.0f);
+        const F32x8 CLAMP_LO = F32x8::set1(-50.0f);
+
+        for (int v = 0; v < g.n; ++v) {
+            F32x8 pv = F32x8::set1(llr_vec ? llr_vec[v] : llr_scalar);
+            base_prior[v] = pv; posterior[v] = pv; prior_cur[v] = pv;
+        }
+        if (pin_v0_all >= 0) {
+            F32x8 pv = F32x8::set1(-25.0f);
+            base_prior[pin_v0_all] = pv; posterior[pin_v0_all] = pv; prior_cur[pin_v0_all] = pv;
+        }
+        if (pin_v1) {
+            alignas(32) float tmp[8];
+            for (int l = 0; l < 8; ++l) {
+                int idx = pin_v1[l];
+                if (idx >= 0) {
+                    base_prior[idx].store(tmp);
+                    tmp[l] = -25.0f;
+                    F32x8 nv = F32x8::load(tmp);
+                    base_prior[idx] = nv; posterior[idx] = nv; prior_cur[idx] = nv;
+                }
+            }
+        }
+        std::memset(r_c2v.ptr, 0, size_t(g.nnz) * sizeof(F32x8));
+
+        uint8_t any_conv = 0;
+        int first_conv_it = -1;
+
+        for (int it = 0; it < max_it; ++it) {
+            for (int c = 0; c < g.m; ++c) {
+                const int beg = g.c_off[c];
+                const int deg = g.chk_deg[c];
+                if (deg == 0) continue;
+                F32x8 prod_sgn = (syn[c] & 1u) ? SIGN_MASK : F32x8::zero();
+                F32x8 min1 = INF_V, min2 = INF_V;
+                for (int j = 0; j < deg; ++j) {
+                    const int v = g.c_var[beg + j];
+                    F32x8 q = posterior[v] - r_c2v[beg + j];
+                    q_buf[j] = q;
+                    prod_sgn = F32x8::bxor(prod_sgn, q.sign_bit());
+                    F32x8 aq = q.abs_val();
+                    aq_buf[j] = aq;
+                    F32x8::update_min12(aq, min1, min2);
+                }
+                for (int j = 0; j < deg; ++j) {
+                    const int v = g.c_var[beg + j];
+                    F32x8 mag = F32x8::select_excl_min(aq_buf[j], min1, min2);
+                    F32x8 out_sgn = F32x8::bxor(prod_sgn, q_buf[j].sign_bit());
+                    F32x8 new_r = F32x8::bor(out_sgn, alpha_v * mag);
+                    posterior[v] = posterior[v] + (new_r - r_c2v[beg + j]);
+                    r_c2v[beg + j] = new_r;
+                }
+            }
+
+            for (int v = 0; v < g.n; ++v) {
+                F32x8 gv = gam_ens[v];
+                F32x8 np = F32x8::fmadd(ONE_V - gv, base_prior[v], gv * posterior[v]);
+                np = F32x8::vmin(CLAMP_HI, F32x8::vmax(CLAMP_LO, np));
+                F32x8 post = posterior[v] + (np - prior_cur[v]);
+                posterior[v] = post;
+                prior_cur[v] = np;
+                cand_mask[v] = post.neg_mask();
+            }
+
+            uint8_t bad_lanes = 0;
+            int lane_unsat[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+            for (int c = 0; c < g.m; ++c) {
+                uint8_t s_xor = (syn[c] & 1u) ? 0xFFu : 0x00u;
+                const int end = g.c_off[c + 1];
+                for (int idx = g.c_off[c]; idx < end; ++idx) s_xor ^= cand_mask[g.c_var[idx]];
+                bad_lanes |= s_xor;
+                if (s_xor && it == max_it - 1) {
+                    uint8_t mb = s_xor;
+                    while (mb) {
+                        int l = std::countr_zero(unsigned(mb));
+                        ++lane_unsat[l];
+                        mb &= (mb - 1);
+                    }
+                }
+            }
+
+            uint8_t good = static_cast<uint8_t>(~bad_lanes);
+            if (good) {
+                any_conv |= good;
+                if (first_conv_it < 0) first_conv_it = it;
+                uint8_t gl = good;
+                while (gl) {
+                    int l = std::countr_zero(unsigned(gl));
+                    uint8_t lbit = uint8_t(1u << l);
+                    float cost = 0.0f;
+                    for (int v = 0; v < g.n; ++v) if (cand_mask[v] & lbit) cost += llr_vec ? llr_vec[v] : llr_scalar;
+                    if (cost < best_cost) {
+                        best_cost = cost;
+                        for (int v = 0; v < g.n; ++v) best_e[v] = (cand_mask[v] & lbit) ? 1u : 0u;
+                    }
+                    gl &= (gl - 1);
+                }
+                if (it - first_conv_it >= extra_it_after_conv) return any_conv;
+            }
+
+            if (it == max_it - 1 && !any_conv) {
+                int best_l = 0;
+                for (int l = 1; l < 8; ++l) if (lane_unsat[l] < lane_unsat[best_l]) best_l = l;
+                if (lane_unsat[best_l] < best_unsat_cnt) {
+                    best_unsat_cnt = lane_unsat[best_l];
+                    best_unsat_lane_out = best_l;
+                    uint8_t lbit = uint8_t(1u << best_l);
+                    alignas(32) float tmp[8];
+                    for (int v = 0; v < g.n; ++v) {
+                        min_syn_e[v] = (cand_mask[v] & lbit) ? 1u : 0u;
+                        posterior[v].store(tmp);
+                        best_unconv_post[v] = tmp[best_l];
+                    }
+                }
+            }
+        }
+        return any_conv;
+    }
+
+    void select_decimation_vars(const uint8_t* syn, const uint8_t* cur_e, const float* post, int skip_v, int out_v[8]) {
+        std::memset(var_seen.data(), 0, size_t(g.n));
+        cand_vars.clear();
+        for (int c = 0; c < g.m; ++c) {
+            uint8_t s = syn[c] & 1u;
+            const int beg = g.c_off[c], end = g.c_off[c + 1];
+            for (int idx = beg; idx < end; ++idx) s ^= cur_e[g.c_var[idx]];
+            if (s) {
+                for (int idx = beg; idx < end; ++idx) {
+                    int v = g.c_var[idx];
+                    if (v != skip_v && !var_seen[v]) { var_seen[v] = 1; cand_vars.push_back(v); }
+                }
+            }
+        }
+        std::sort(cand_vars.begin(), cand_vars.end(), [&](int a, int b) { return post[a] < post[b]; });
+        for (int l = 0; l < 8; ++l) out_v[l] = (l < int(cand_vars.size())) ? cand_vars[l] : -1;
+    }
+
+    int decode_one(const uint8_t* syn, float llr_scalar, const float* llr_vec, uint8_t* e_hat) {
+        std::memset(e_hat, 0, size_t(g.n));
+        bool any_s = false;
+        for (int c = 0; c < g.m; ++c) if (syn[c] & 1u) { any_s = true; break; }
+        if (!any_s) return 1;
+
+        float best_cost = 1e30f;
+        int best_unsat = g.m + 1, best_lane = 0;
+        if (run_wave(syn, llr_vec, llr_scalar, g.gam_w0, g.alpha_w0, g.wave1_it, 2,
+                     best_cost, best_unsat, best_lane, nullptr, -1)) {
+            std::memcpy(e_hat, best_e.data(), size_t(g.n));
+            return 1;
+        }
+        if (g.n_waves >= 2) {
+            if (run_wave(syn, llr_vec, llr_scalar, g.gam_w1, g.alpha_w1, g.wave2_it, 2,
+                         best_cost, best_unsat, best_lane, nullptr, -1)) {
+                std::memcpy(e_hat, best_e.data(), size_t(g.n));
+                return 1;
+            }
+        }
+        if (g.n_decim_rounds >= 1) {
+            int pins1[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
+            select_decimation_vars(syn, min_syn_e.data(), best_unconv_post.data(), -1, pins1);
+            int d1_unsat = g.m + 1, d1_lane = 0;
+            if (run_wave(syn, llr_vec, llr_scalar, g.gam_d1, g.alpha_d1, g.decim1_it, 1,
+                         best_cost, d1_unsat, d1_lane, pins1, -1)) {
+                std::memcpy(e_hat, best_e.data(), size_t(g.n));
+                return 1;
+            }
+            if (g.n_decim_rounds >= 2) {
+                int v_root = (d1_lane >= 0 && d1_lane < 8) ? pins1[d1_lane] : pins1[0];
+                int pins2[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
+                select_decimation_vars(syn, min_syn_e.data(), best_unconv_post.data(), v_root, pins2);
+                int d2_unsat = g.m + 1, d2_lane = 0;
+                if (run_wave(syn, llr_vec, llr_scalar, g.gam_d2, g.alpha_d2, g.decim2_it, 1,
+                             best_cost, d2_unsat, d2_lane, pins2, v_root)) {
+                    std::memcpy(e_hat, best_e.data(), size_t(g.n));
+                    return 1;
+                }
+            }
+        }
+        std::memcpy(e_hat, min_syn_e.data(), size_t(g.n));
+        return 0;
+    }
+};
+
+inline int simd8_decode_batch_mt(
+    const Simd8Graph& g, int B,
+    const uint8_t* syns, float llr_scalar, const float* llr_vec,
+    uint8_t* e_hats, int num_threads, float* out_lat_us
+) {
+    if (B <= 0) return 0;
+    if (num_threads <= 1 || B < 64) {
+        Simd8Worker w(g);
+        int conv = 0;
+        for (int i = 0; i < B; ++i) {
+            if (out_lat_us) {
+                auto t0 = std::chrono::steady_clock::now();
+                conv += w.decode_one(syns + size_t(i) * g.m, llr_scalar, llr_vec, e_hats + size_t(i) * g.n);
+                auto t1 = std::chrono::steady_clock::now();
+                out_lat_us[i] = std::chrono::duration<float, std::micro>(t1 - t0).count();
+            } else {
+                conv += w.decode_one(syns + size_t(i) * g.m, llr_scalar, llr_vec, e_hats + size_t(i) * g.n);
+            }
+        }
+        return conv;
+    }
+    int nt = std::min(num_threads, B);
+    std::vector<std::thread> threads;
+    std::vector<int> convs(nt, 0);
+    threads.reserve(nt);
+    for (int t = 0; t < nt; ++t) {
+        int beg = (B * t) / nt, end = (B * (t + 1)) / nt;
+        threads.emplace_back([&, t, beg, end]() {
+            Simd8Worker w(g);
+            int lc = 0;
+            for (int i = beg; i < end; ++i) {
+                if (out_lat_us) {
+                    auto t0 = std::chrono::steady_clock::now();
+                    lc += w.decode_one(syns + size_t(i) * g.m, llr_scalar, llr_vec, e_hats + size_t(i) * g.n);
+                    auto t1 = std::chrono::steady_clock::now();
+                    out_lat_us[i] = std::chrono::duration<float, std::micro>(t1 - t0).count();
+                } else {
+                    lc += w.decode_one(syns + size_t(i) * g.m, llr_scalar, llr_vec, e_hats + size_t(i) * g.n);
+                }
+            }
+            convs[t] = lc;
+        });
+    }
+    for (auto& th : threads) th.join();
+    int total = 0;
+    for (int c : convs) total += c;
+    return total;
 }
 
 } // namespace koszul4d

@@ -23,6 +23,8 @@ from .codes import (
     build_4d_koszul_108_12_8,
     build_4d_koszul_126_12_7,
     build_4d_koszul_144_12_8,
+    build_4d_koszul_180_12_10,
+    build_4d_koszul_216_12_12,
     build_ibm_bb_72_12_6,
     build_ibm_gross_144_12_12,
     build_ms_4d_hadamard_96_6_8,
@@ -34,14 +36,18 @@ from .codes import (
 )
 from .decoder import (
     RelayBpOsdDecoder,
+    Simd8RelayDecimDecoder,
     certify_exact_distance_128,
+    has_avx2_simd,
     per_qubit_round_rate,
     run_full_block_stim_benchmark,
+    run_simd8_full_block_benchmark,
+    run_simd8_streaming_benchmark,
     run_streaming_sliding_window_benchmark,
     wilson_ci,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "__version__",
@@ -49,6 +55,8 @@ __all__ = [
     "Cubical4DCode",
     "BivariateBicycleCode",
     "build_4d_koszul",
+    "build_4d_koszul_216_12_12",
+    "build_4d_koszul_180_12_10",
     "build_4d_koszul_144_12_8",
     "build_4d_koszul_126_12_7",
     "build_4d_koszul_90_12_8",
@@ -71,9 +79,13 @@ __all__ = [
     "build_depth7_bb_stim",
     "extract_sector_dem_with_rounds",
     "RelayBpOsdDecoder",
+    "Simd8RelayDecimDecoder",
+    "has_avx2_simd",
     "certify_exact_distance_128",
     "wilson_ci",
     "per_qubit_round_rate",
     "run_full_block_stim_benchmark",
     "run_streaming_sliding_window_benchmark",
+    "run_simd8_full_block_benchmark",
+    "run_simd8_streaming_benchmark",
 ]

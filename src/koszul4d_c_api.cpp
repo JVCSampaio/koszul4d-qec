@@ -48,3 +48,31 @@ K4D_EXPORT void k4d_sparse_xor_matmul(
 ) {
     koszul4d::sparse_xor_matmul(B, n_cols, n_rows, E, col_off, col_rows, out);
 }
+
+K4D_EXPORT int k4d_has_avx2() {
+    return koszul4d::has_avx2_simd();
+}
+
+K4D_EXPORT void* k4d_simd8_create(
+    int m, int n, const uint8_t* H,
+    int w1_it, int w2_it, int d1_it, int d2_it, int nw, int nd
+) {
+    return new koszul4d::Simd8Graph(m, n, H, w1_it, w2_it, d1_it, d2_it, nw, nd);
+}
+
+K4D_EXPORT void k4d_simd8_destroy(void* h) {
+    delete static_cast<koszul4d::Simd8Graph*>(h);
+}
+
+K4D_EXPORT uint64_t k4d_simd8_memory_bytes(void* h) {
+    return static_cast<uint64_t>(static_cast<koszul4d::Simd8Graph*>(h)->single_worker_memory_bytes());
+}
+
+K4D_EXPORT int k4d_simd8_decode_batch(
+    void* h, int B, const uint8_t* syns,
+    float llr_scalar, const float* llr_vec,
+    uint8_t* e_hats, int num_threads, float* out_lat_us
+) {
+    const auto* g = static_cast<const koszul4d::Simd8Graph*>(h);
+    return koszul4d::simd8_decode_batch_mt(*g, B, syns, llr_scalar, llr_vec, e_hats, num_threads, out_lat_us);
+}

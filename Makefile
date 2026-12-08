@@ -1,7 +1,17 @@
 CXX ?= g++
-CXXFLAGS ?= -O3 -std=c++20 -fPIC -pthread -Iinclude
-
 UNAME_S := $(shell uname -s)
+UNAME_M := $(shell uname -m)
+
+SIMD_FLAGS :=
+ifeq ($(UNAME_M),x86_64)
+    SIMD_FLAGS := -mavx2 -mfma
+endif
+ifeq ($(UNAME_M),AMD64)
+    SIMD_FLAGS := -mavx2 -mfma
+endif
+
+CXXFLAGS ?= -O3 -std=c++20 -fPIC -pthread $(SIMD_FLAGS) -Iinclude
+
 ifeq ($(UNAME_S),Darwin)
     TARGET := python/koszul4d_qec/libkoszul4d_qec.dylib
     LDFLAGS := -dynamiclib -pthread

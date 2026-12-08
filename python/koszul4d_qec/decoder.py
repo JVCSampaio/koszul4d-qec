@@ -24,6 +24,7 @@ def sparse_xor_accum(E: np.ndarray, M_rows_x_cols: np.ndarray, out: np.ndarray) 
     B, n_cols = E_c.shape
     n_rows = M_rows_x_cols.shape[0]
     assert M_rows_x_cols.shape[1] == n_cols and out.shape == (B, n_rows)
+    assert out.flags.c_contiguous and out.dtype == np.uint8, "out must be C-contiguous uint8!"
     # Build CSC column offsets & row indices of M_rows_x_cols (n_rows x n_cols)
     rows_nz, cols_nz = np.nonzero(M_rows_x_cols)
     order = np.argsort(cols_nz, kind="stable")
@@ -215,6 +216,300 @@ class RelayBpOsdDecoder:
         if getattr(self, "_ptr", None):
             self._lib.k4d_decoder_destroy(self._ptr)
             self._ptr = None
+
+
+def has_avx2_simd() -> bool:
+    """Return True if the native library was compiled with AVX2 hardware SIMD."""
+    return bool(get_native_lib().k4d_has_avx2())
+
+
+class Simd8RelayDecimDecoder:
+    """
+    8-Lane Parallel-Ensemble Zero-OSD Relay-BP + 2-Level Guided BP-Decimation Decoder.
+    Executes 8 disordered-memory BP decoders simultaneously in AVX2 (__m256) registers
+    (with portable auto-vectorized fallback on ARM64/non-AVX2), 0% OSD matrix inversion,
+    and bounded deterministic tail latency.
+    """
+
+    def __init__(
+        self,
+        H: np.ndarray,
+        wave1_iter: int = 18,
+        wave2_iter: int = 18,
+        decim1_iter: int = 14,
+        decim2_iter: int = 14,
+        num_waves: int = 2,
+        num_decim_rounds: int = 2,
+    ):
+        self._lib = get_native_lib()
+        self.H = np.ascontiguousarray(H.astype(np.uint8) & 1)
+        self.m, self.n = self.H.shape
+        self._ptr = self._lib.k4d_simd8_create(
+            self.m,
+            self.n,
+            self.H.ctypes.data,
+            int(wave1_iter),
+            int(wave2_iter),
+            int(decim1_iter),
+            int(decim2_iter),
+            int(num_waves),
+            int(num_decim_rounds),
+        )
+        if not self._ptr:
+            raise RuntimeError("Failed to allocate native Simd8RelayDecimDecoder")
+
+    @property
+    def memory_bytes(self) -> int:
+        return int(self._lib.k4d_simd8_memory_bytes(self._ptr))
+
+    @property
+    def memory_kb(self) -> float:
+        return self.memory_bytes / 1024.0
+
+    def decode_batch(
+        self,
+        syndromes: np.ndarray,
+        p_scalar: float = 0.01,
+        llr_vec: Optional[np.ndarray] = None,
+        num_threads: int = 1,
+        measure_latencies: bool = False,
+    ) -> dict:
+        syns_c = np.ascontiguousarray(syndromes.astype(np.uint8) & 1)
+        B = syns_c.shape[0]
+        e_hats = np.zeros((B, self.n), dtype=np.uint8)
+        llr_sc = float(math.log((1.0 - p_scalar) / max(p_scalar, 1e-12)))
+        if llr_vec is not None:
+            lv = np.ascontiguousarray(llr_vec.astype(np.float32))
+            lv_ptr = lv.ctypes.data
+        else:
+            lv = None
+            lv_ptr = 0
+        lat_arr = np.zeros(B, dtype=np.float32) if measure_latencies else None
+        lat_ptr = lat_arr.ctypes.data if lat_arr is not None else 0
+
+        t0 = time.perf_counter()
+        conv = int(
+            self._lib.k4d_simd8_decode_batch(
+                self._ptr,
+                B,
+                syns_c.ctypes.data,
+                llr_sc,
+                lv_ptr,
+                e_hats.ctypes.data,
+                int(num_threads),
+                lat_ptr,
+            )
+        )
+        wall_s = time.perf_counter() - t0
+        out = {
+            "e_hat": e_hats,
+            "bp_converged": conv,
+            "bp_convergence_rate": conv / max(B, 1),
+            "osd_fallback_rate": 0.0,
+            "wall_us_per_shot": (wall_s / max(B, 1)) * 1e6,
+            "memory_kb": self.memory_kb,
+        }
+        if lat_arr is not None:
+            out["latencies_us"] = lat_arr
+            out["lat_mean_us"] = float(np.mean(lat_arr))
+            out["lat_p50_us"] = float(np.percentile(lat_arr, 50))
+            out["lat_p95_us"] = float(np.percentile(lat_arr, 95))
+            out["lat_p99_us"] = float(np.percentile(lat_arr, 99))
+            out["lat_p999_us"] = float(np.percentile(lat_arr, 99.9))
+        return out
+
+    def __del__(self):
+        if getattr(self, "_ptr", None):
+            self._lib.k4d_simd8_destroy(self._ptr)
+            self._ptr = None
+
+
+def run_simd8_full_block_benchmark(
+    circ_txt: str,
+    k: int,
+    R: int,
+    p_circ: float,
+    shots: int = 50000,
+    num_threads: int = 12,
+    latency_shots: int = 1000,
+    seed: int = 2026,
+    wave1_iter: int = 20,
+    wave2_iter: int = 20,
+    decim1_iter: int = 16,
+    decim2_iter: int = 16,
+) -> dict:
+    """Full-block 100% Zero-OSD benchmark using Simd8RelayDecimDecoder."""
+    c = stim.Circuit(circ_txt)
+    dem = c.detector_error_model(decompose_errors=False)
+    H_dem, L_dem, p_dem, det_idx, _ = extract_sector_dem_with_rounds(dem, sector_axis=0)
+    llr_vec = np.log((1.0 - p_dem) / np.clip(p_dem, 1e-12, 0.499999)).astype(np.float32)
+
+    dets, obs = c.compile_detector_sampler(seed=seed).sample(shots=shots, separate_observables=True)
+    syns = np.ascontiguousarray(dets[:, det_idx].astype(np.uint8))
+    obs_u8 = obs.astype(np.uint8)
+
+    dec = Simd8RelayDecimDecoder(
+        H_dem, wave1_iter=wave1_iter, wave2_iter=wave2_iter, decim1_iter=decim1_iter, decim2_iter=decim2_iter
+    )
+    res_mt = dec.decode_batch(syns, p_scalar=p_circ, llr_vec=llr_vec, num_threads=num_threads, measure_latencies=False)
+    pred_obs = np.zeros((shots, k), dtype=np.uint8)
+    sparse_xor_accum(res_mt["e_hat"], L_dem, pred_obs)
+    fails = int(np.sum(np.any(pred_obs != obs_u8, axis=1)))
+    pL, pL_lo, pL_hi = wilson_ci(fails, shots)
+
+    n_lat = min(latency_shots, shots)
+    res_lat = dec.decode_batch(syns[:n_lat], p_scalar=p_circ, llr_vec=llr_vec, num_threads=1, measure_latencies=True)
+    return {
+        "mode": f"full_block_R{R}_simd8_zero_osd",
+        "k": k,
+        "R": R,
+        "p_circ": p_circ,
+        "shots": shots,
+        "fails": fails,
+        "p_L": pL,
+        "p_L_ci95": [pL_lo, pL_hi],
+        "eps_L": per_qubit_round_rate(pL, k, R),
+        "eps_L_ci95": [per_qubit_round_rate(pL_lo, k, R), per_qubit_round_rate(pL_hi, k, R)],
+        "dem_shape": [int(H_dem.shape[0]), int(H_dem.shape[1])],
+        "bp_convergence_rate": res_mt["bp_convergence_rate"],
+        "osd_fallback_rate": 0.0,
+        "memory_kb": dec.memory_kb,
+        "lat_block_mean_us": res_lat["lat_mean_us"],
+        "lat_block_p50_us": res_lat["lat_p50_us"],
+        "lat_block_p95_us": res_lat["lat_p95_us"],
+        "lat_block_p99_us": res_lat["lat_p99_us"],
+        "lat_block_p999_us": res_lat["lat_p999_us"],
+    }
+
+
+def run_simd8_streaming_benchmark(
+    circ_txt: str,
+    k: int,
+    R: int,
+    p_circ: float,
+    W: int = 2,
+    shots: int = 50000,
+    num_threads: int = 12,
+    latency_shots: int = 1000,
+    seed: int = 2026,
+    merge_buffer: bool = True,
+    wave1_iter: int = 18,
+    wave2_iter: int = 18,
+    decim1_iter: int = 14,
+    decim2_iter: int = 14,
+) -> dict:
+    """
+    Real-time streaming sliding-window benchmark (window W, stride 1) using
+    Buffer-Column Merging + Simd8RelayDecimDecoder (100% Zero-OSD, bounded p99/p99.9).
+    """
+    c = stim.Circuit(circ_txt)
+    dem = c.detector_error_model(decompose_errors=False)
+    H_dem, L_dem, p_dem, det_idx, det_rounds = extract_sector_dem_with_rounds(dem, sector_axis=0)
+    dets, obs = c.compile_detector_sampler(seed=seed).sample(shots=shots, separate_observables=True)
+    syn_cur = np.ascontiguousarray(dets[:, det_idx].astype(np.uint8))
+    obs_u8 = obs.astype(np.uint8)
+
+    n_det, n_faults = H_dem.shape
+    col_min_r = np.array([int(np.min(det_rounds[H_dem[:, j] == 1])) for j in range(n_faults)], dtype=np.int32)
+
+    n_steps = R - W + 2
+    pred_obs = np.zeros((shots, k), dtype=np.uint8)
+    committed = np.zeros(n_faults, dtype=bool)
+    conv_list: list[float] = []
+    mem_kbs: list[float] = []
+    win_shapes: list[list[int]] = []
+    all_step_lats: list[np.ndarray] = []
+    n_lat = min(latency_shots, shots)
+
+    for r in range(n_steps):
+        is_last = r == n_steps - 1
+        r_end = R if is_last else (r + W - 1)
+        win_dets = np.nonzero((det_rounds >= r) & (det_rounds <= r_end))[0]
+        touch = np.any(H_dem[win_dets, :] == 1, axis=0) & (~committed)
+        win_cols = np.nonzero(touch)[0]
+        comm_mask = np.ones(len(win_cols), dtype=bool) if is_last else (col_min_r[win_cols] == r)
+        H_raw = H_dem[np.ix_(win_dets, win_cols)]
+        p_raw = p_dem[win_cols]
+
+        if merge_buffer and not is_last:
+            comm_idx = np.nonzero(comm_mask)[0]
+            buf_idx = np.nonzero(~comm_mask)[0]
+            buf_map: dict[bytes, float] = {}
+            buf_vecs: list[np.ndarray] = []
+            for bi in buf_idx:
+                col_vec = H_raw[:, bi]
+                kb = col_vec.tobytes()
+                pe = float(p_raw[bi])
+                if kb in buf_map:
+                    p0 = buf_map[kb]
+                    buf_map[kb] = p0 * (1.0 - pe) + pe * (1.0 - p0)
+                else:
+                    buf_vecs.append(col_vec)
+                    buf_map[kb] = pe
+            if buf_vecs:
+                H_buf = np.column_stack(buf_vecs).astype(np.uint8)
+                p_buf = np.array([buf_map[v.tobytes()] for v in buf_vecs], dtype=np.float64)
+                H_win = np.hstack([H_raw[:, comm_idx], H_buf])
+                p_win = np.concatenate([p_raw[comm_idx], p_buf])
+            else:
+                H_win = H_raw[:, comm_idx]
+                p_win = p_raw[comm_idx]
+            comm_local = np.arange(len(comm_idx))
+            comm_global = win_cols[comm_idx]
+        else:
+            H_win = H_raw
+            p_win = p_raw
+            comm_local = np.nonzero(comm_mask)[0]
+            comm_global = win_cols[comm_local]
+
+        win_shapes.append([int(H_win.shape[0]), int(H_win.shape[1])])
+        llr_win = np.log((1.0 - p_win) / np.clip(p_win, 1e-12, 0.499999)).astype(np.float32)
+
+        dec = Simd8RelayDecimDecoder(
+            H_win, wave1_iter=wave1_iter, wave2_iter=wave2_iter, decim1_iter=decim1_iter, decim2_iter=decim2_iter
+        )
+        mem_kbs.append(dec.memory_kb)
+        syn_w = np.ascontiguousarray(syn_cur[:, win_dets])
+
+        res_mt = dec.decode_batch(syn_w, p_scalar=p_circ, llr_vec=llr_win, num_threads=num_threads, measure_latencies=False)
+        conv_list.append(res_mt["bp_convergence_rate"])
+
+        res_lat = dec.decode_batch(syn_w[:n_lat], p_scalar=p_circ, llr_vec=llr_win, num_threads=1, measure_latencies=True)
+        all_step_lats.append(res_lat["latencies_us"])
+
+        committed[comm_global] = True
+        e_comm = np.ascontiguousarray(res_mt["e_hat"][:, comm_local])
+        sparse_xor_accum(e_comm, H_dem[:, comm_global], syn_cur)
+        sparse_xor_accum(e_comm, L_dem[:, comm_global], pred_obs)
+
+    fails = int(np.sum(np.any(pred_obs != obs_u8, axis=1)))
+    pL, pL_lo, pL_hi = wilson_ci(fails, shots)
+    flat_lats = np.concatenate(all_step_lats)
+    steady_shape = win_shapes[1] if len(win_shapes) > 1 else win_shapes[0]
+    return {
+        "mode": f"streaming_W{W}_R{R}_simd8_zero_osd",
+        "k": k,
+        "R": R,
+        "W": W,
+        "p_circ": p_circ,
+        "shots": shots,
+        "fails": fails,
+        "p_L": pL,
+        "p_L_ci95": [pL_lo, pL_hi],
+        "eps_L": per_qubit_round_rate(pL, k, R),
+        "eps_L_ci95": [per_qubit_round_rate(pL_lo, k, R), per_qubit_round_rate(pL_hi, k, R)],
+        "window_shape_steady": steady_shape,
+        "window_shape_max": [max(s[0] for s in win_shapes), max(s[1] for s in win_shapes)],
+        "bp_convergence_rate": float(np.mean(conv_list)),
+        "osd_fallback_rate": 0.0,
+        "memory_kb_max": float(max(mem_kbs)),
+        "memory_kb_steady": float(mem_kbs[1] if len(mem_kbs) > 1 else mem_kbs[0]),
+        "lat_step_mean_us": float(np.mean(flat_lats)),
+        "lat_step_p50_us": float(np.percentile(flat_lats, 50)),
+        "lat_step_p95_us": float(np.percentile(flat_lats, 95)),
+        "lat_step_p99_us": float(np.percentile(flat_lats, 99)),
+        "lat_step_p999_us": float(np.percentile(flat_lats, 99.9)),
+    }
 
 
 def run_full_block_stim_benchmark(

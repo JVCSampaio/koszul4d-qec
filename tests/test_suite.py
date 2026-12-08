@@ -16,6 +16,7 @@ import stim
 
 from koszul4d_qec import (
     RelayBpOsdDecoder,
+    Simd8RelayDecimDecoder,
     audit_hodge_fold_cz,
     build_4d_cyclic_66_6_6,
     build_4d_cyclic_90_6_7,
@@ -23,6 +24,8 @@ from koszul4d_qec import (
     build_4d_koszul_108_12_8,
     build_4d_koszul_126_12_7,
     build_4d_koszul_144_12_8,
+    build_4d_koszul_180_12_10,
+    build_4d_koszul_216_12_12,
     build_depth7_bb_stim,
     build_depth8_cubical_stim,
     build_depth12_koszul_stim,
@@ -33,8 +36,10 @@ from koszul4d_qec import (
     connected_components_tanner,
     count_4cycles,
     extract_logical_basis,
+    has_avx2_simd,
     independent_rows,
     rank_mod2,
+    run_simd8_streaming_benchmark,
     run_streaming_sliding_window_benchmark,
 )
 
@@ -177,6 +182,50 @@ class TestInterleavedStimCircuitsAndDecoder(unittest.TestCase):
         self.assertTrue(np.array_equal(r1["e_hat"], r4["e_hat"]))
         self.assertGreater(r1["bp_convergence_rate"], 0.95)
         self.assertGreater(r1["lat_p50_us"], 0.0)
+
+    def test_4d_koszul_180_and_216_exact_properties(self):
+        for builder, exp_n, exp_d, exp_mr in [
+            (build_4d_koszul_180_12_10, 180, 10, 28),
+            (build_4d_koszul_216_12_12, 216, 12, 34),
+        ]:
+            c = builder()
+            self.assertEqual((c.n, c.k), (exp_n, 12))
+            self.assertEqual(connected_components_tanner(c.Hx), 1)
+            self.assertEqual(connected_components_tanner(c.Hz), 1)
+            self.assertEqual(count_4cycles(c.Hx), 0)
+            self.assertEqual(count_4cycles(c.Hz), 0)
+            self.assertEqual(rank_mod2(c.Mx), exp_mr)
+            Hx_i, Hz_i = independent_rows(c.Hx), independent_rows(c.Hz)
+            Lx, Lz = extract_logical_basis(Hx_i, c.Hz), extract_logical_basis(Hz_i, c.Hx)
+            self.assertEqual(certify_exact_distance_128(Hx_i, Lx, max_w=7, orbit_reps=c.orbit_reps)["found_w"], 0)
+            self.assertEqual(certify_exact_distance_128(Hz_i, Lz, max_w=7, orbit_reps=c.orbit_reps)["found_w"], 0)
+            # Exact algebraic minimum-weight witnesses of weight N // 3
+            _verify_witness(c.Hx, Lx, [5 * c.N + 3 * t for t in range(exp_d)])
+            _verify_witness(c.Hz, Lz, [3 * t for t in range(exp_d)])
+            hodge = audit_hodge_fold_cz(c.N, c.l, c.m, c.Hx, c.Hz)
+            self.assertTrue(hodge["exact_xz_dual"])
+            self.assertEqual(hodge["logical_bilinear_rank"], 12)
+            for basis in ("X", "Z"):
+                circ = stim.Circuit(build_depth12_koszul_stim(c, rounds=2, p=0.0, basis=basis))
+                self.assertFalse(np.any(circ.compile_detector_sampler().sample(shots=100)))
+
+    def test_simd8_parallel_ensemble_decoder(self):
+        c144 = build_4d_koszul_144_12_8()
+        dec = Simd8RelayDecimDecoder(c144.Hx)
+        self.assertGreater(dec.memory_bytes, 0)
+        rng = np.random.default_rng(77)
+        errs = (rng.random((128, c144.n)) < 0.015).astype(np.uint8)
+        syns = (errs @ c144.Hx.T) & 1
+        r1 = dec.decode_batch(syns, p_scalar=0.015, num_threads=1, measure_latencies=True)
+        r4 = dec.decode_batch(syns, p_scalar=0.015, num_threads=4, measure_latencies=False)
+        self.assertTrue(np.array_equal(r1["e_hat"], r4["e_hat"]))
+        self.assertEqual(r1["osd_fallback_rate"], 0.0)
+        self.assertGreater(r1["bp_convergence_rate"], 0.99)
+        self.assertGreater(r1["lat_p99_us"], 0.0)
+        txt = build_depth12_koszul_stim(c144, rounds=4, p=0.001, basis="X")
+        rs = run_simd8_streaming_benchmark(txt, k=12, R=4, p_circ=0.001, W=2, shots=200, num_threads=4, latency_shots=100)
+        self.assertEqual(rs["osd_fallback_rate"], 0.0)
+        self.assertGreater(rs["bp_convergence_rate"], 0.995)
 
     def test_streaming_window_smoke_on_144_12_8(self):
         c144 = build_4d_koszul_144_12_8()

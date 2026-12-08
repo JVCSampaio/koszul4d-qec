@@ -317,6 +317,28 @@ def build_4d_koszul(name: str, group_name: str, l: int, m: int, polys: list[tupl
     )
 
 
+def build_4d_koszul_216_12_12() -> Koszul4DCode:
+    """4D-Koszul [[216, 12, 12]] over Z_36: 4-cycles = 0, w_chk in {7, 8} (avg 7.50), meta_rk = 34/36."""
+    return build_4d_koszul(
+        name="4D-Koszul [[216,12,12]]",
+        group_name="Z_36",
+        l=36,
+        m=1,
+        polys=[(0, 34, 29), (0, 10, 14), (0, 27), (0, 15)],
+    )
+
+
+def build_4d_koszul_180_12_10() -> Koszul4DCode:
+    """4D-Koszul [[180, 12, 10]] over Z_30: 4-cycles = 0, w_chk in {7, 8} (avg 7.50), meta_rk = 28/30."""
+    return build_4d_koszul(
+        name="4D-Koszul [[180,12,10]]",
+        group_name="Z_30",
+        l=30,
+        m=1,
+        polys=[(0, 16, 5), (0, 7, 8), (0, 18), (0, 3)],
+    )
+
+
 def build_4d_koszul_144_12_8() -> Koszul4DCode:
     """Crown-jewel 4D-Koszul [[144, 12, 8]] over Z_24: 4-cycles = 0, w_chk in {7, 8} (avg 7.50)."""
     return build_4d_koszul(

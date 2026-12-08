@@ -1,0 +1,30 @@
+name: Build Paper PDF
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "paper/**"
+      - "docs/*.png"
+      - ".github/workflows/build_paper.yml"
+  workflow_dispatch:
+
+jobs:
+  build-pdf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile LaTeX preprint to PDF
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: koszul4d_preprint.tex
+          working_directory: paper
+          args: -pdf -interaction=nonstopmode -halt-on-error
+
+      - name: Upload compiled PDF artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: koszul4d-preprint-pdf
+          path: paper/koszul4d_preprint.pdf
+          retention-days: 90

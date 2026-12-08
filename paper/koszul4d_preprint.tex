@@ -39,9 +39,9 @@ Conversely, 4D topological and Abelian quotient codes natively support \emph{two
 
 In this work, we break both barriers simultaneously:
 \begin{enumerate}
-  \item \textbf{4-Cycle-Free 4D Multivariate Koszul Codes ($k=12$, $d=7\text{--}12$):} By elevating the four commuting boundary operators of the 4D Koszul complex $K(A_0,A_1,A_2,A_3)$ over $\mathbb{F}_2[\mathbb{Z}_N]$ ($3\mid N$) to weight profile $(3,3,2,2)$ vanishing at a primitive $\mathbb{F}_4$ root $\omega$, we double logical capacity to $k=12$ while eliminating all Tanner-graph 4-cycles (`4-cyc = 0`), maintaining check weights $w \in \{7,8\}$ (average $7.50$), preserving full-rank Depth-1 Hodge-duality Fold-CZ gates ($12/12$), and reducing total physical qubits per logical qubit to $28.0$ on $[[144,12,8]]$ ($25\%$ more compact per logical qubit than $[[96,6,8]]$).
-  \item \textbf{Exact Interleaved Syndrome-Extraction Schedules:} We provide explicit, 100\% noiseless-deterministic interleaved CNOT schedules: Depth-12 (`T12`, compressed from 16 sequential ticks) for all $w=(3,3,2,2)$ 4D-Koszul codes, and an unrestricted Depth-8 anti-hook schedule (`T8`, zero data-qubit idle ticks) for weight-6 4D cubical codes, benchmarked directly against Bravyi et al.'s optimal Depth-7 interleaved BB schedule~\cite{Bravyi2024Nature}.
-  \item \textbf{AVX2 8-Lane Parallel-Ensemble + 2-Level Guided BP-Decimation Zero-OSD Engine:} Diagnosing our initial streaming gap revealed that over $94\text{--}97\%$ of streaming logical failures originated from the tiny $1\text{--}2\%$ of non-converged serial BP steps. Executing 8 diverse disordered-memory Relay-BP~\cite{Muller2025RelayBP} decoders simultaneously inside AVX2 (`__m256`) SIMD lanes, paired with buffer-column merging and 2-level parallel variable-pinning decimation on unsatisfied checks, eliminates OSD matrix inversion completely ($0.00\%$ OSD) and slashes single-thread $p_{99}$ latency by $8.0\times\text{--}11.8\times$ across \emph{every} code---including the IBM Gross code itself.
+  \item \textbf{4-Cycle-Free 4D Multivariate Koszul Codes ($k=12$, $d=7\text{--}12$):} By elevating the four commuting boundary operators of the 4D Koszul complex $K(A_0,A_1,A_2,A_3)$ over $\mathbb{F}_2[\mathbb{Z}_N]$ ($3\mid N$) to weight profile $(3,3,2,2)$ vanishing at a primitive $\mathbb{F}_4$ root $\omega$, we double logical capacity to $k=12$ while eliminating all Tanner-graph 4-cycles (\texttt{4-cyc = 0}), maintaining check weights $w \in \{7,8\}$ (average $7.50$), preserving full-rank Depth-1 Hodge-duality Fold-CZ gates ($12/12$), and reducing total physical qubits per logical qubit to $28.0$ on $[[144,12,8]]$ ($25\%$ more compact per logical qubit than $[[96,6,8]]$).
+  \item \textbf{Exact Interleaved Syndrome-Extraction Schedules:} We provide explicit, 100\% noiseless-deterministic interleaved CNOT schedules: Depth-12 (\texttt{T12}, compressed from 16 sequential ticks) for all $w=(3,3,2,2)$ 4D-Koszul codes, and an unrestricted Depth-8 anti-hook schedule (\texttt{T8}, zero data-qubit idle ticks) for weight-6 4D cubical codes, benchmarked directly against Bravyi et al.'s optimal Depth-7 interleaved BB schedule~\cite{Bravyi2024Nature}.
+  \item \textbf{AVX2 8-Lane Parallel-Ensemble + 2-Level Guided BP-Decimation Zero-OSD Engine:} Diagnosing our initial streaming gap revealed that over $94\text{--}97\%$ of streaming logical failures originated from the tiny $1\text{--}2\%$ of non-converged serial BP steps. Executing 8 diverse disordered-memory Relay-BP~\cite{Muller2025RelayBP} decoders simultaneously inside AVX2 (\texttt{\_\_m256}) SIMD lanes, paired with buffer-column merging and 2-level parallel variable-pinning decimation on unsatisfied checks, eliminates OSD matrix inversion completely ($0.00\%$ OSD) and slashes single-thread $p_{99}$ latency by $8.0\times\text{--}11.8\times$ across \emph{every} code---including the IBM Gross code itself.
 \end{enumerate}
 
 \section{4D Multivariate Koszul Construction}
@@ -60,12 +60,13 @@ Let $3 \mid N$ and choose $A_0, A_1 \in \mathbb{F}_2[\mathbb{Z}_N]$ of weight $3
 \end{enumerate}
 \end{theorem}
 
-Remarkably, targeted search with exact 4-cycle filtering (`4-cyc = 0`) and exhaustive 128-bit meet-in-the-middle distance certification (`cert128_mitm`, zero ISD heuristics) realizes this $d = N/3$ bound tightly at $N=21, 24$ and saturates it up to 400-trial randomized ISD at $N=30, 36$, as summarized in Table~\ref{tab:catalog}.
+Remarkably, targeted search with exact 4-cycle filtering (\texttt{4-cyc = 0}) and exhaustive 128-bit meet-in-the-middle distance certification (\texttt{cert128\_mitm}, zero ISD heuristics) realizes this $d = N/3$ bound tightly at $N=21, 24$ and saturates it up to 400-trial randomized ISD at $N=30, 36$, as summarized in Table~\ref{tab:catalog}.
 
 \begin{table*}[t]
 \centering
 \caption{Certified code parameters, total physical qubit footprint ($n_{\text{tot}} = n_{\text{data}} + n_{\text{anc}}$), 4-cycle count, metacheck rank, and interleaved CNOT depth. Distances for $n=126,144$ are certified \emph{exact} by exhaustive 128-bit MITM plus explicit witnesses; for $n=180,216$, $d \ge 8$ is exhaustively certified by 128-bit MITM while 400-trial randomized ISD finds zero logicals below the exact algebraic witnesses of weight $10$ and $12$. All four 4-cycle-free 4D-Koszul codes have connected Tanner graphs and Depth-1 Hodge Fold-CZ logical bilinear rank $12/12$.}
 \label{tab:catalog}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}llcccccccl@{}}
 \toprule
 Code & Group & $[[n,k,d]]$ & Distance Audit & $n_{\text{data}}+n_{\text{anc}}=n_{\text{tot}}$ ($n_{\text{tot}}/k$) & Wt & 4-Cyc & Meta rk/$N$ & Depth & Polynomials $(A_0,A_1,A_2,A_3)$ \\
@@ -78,25 +79,26 @@ Code & Group & $[[n,k,d]]$ & Distance Audit & $n_{\text{data}}+n_{\text{anc}}=n_
 MS 4D-Had.~\cite{Aasen2025} & $\mathbb{Z}^4/\Lambda_H$ & $[[96,6,8]]$ & $d=8$ exact & $96+128=224$ ($37.3/k$) & $6$ & 384 & 15/16 & D8 & Hadamard lattice quotient \\
 IBM Gross~\cite{Bravyi2024Nature} & $\mathbb{Z}_{12}\times\mathbb{Z}_6$ & $[[144,12,12]]$ & $d=12$~\cite{Bravyi2024Nature} & $144+144=288$ ($24.0/k$) & $6$ & $>0$ & None & D7 & $A=x^3+y+y^2,\; B=y^3+x+x^2$ \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table*}
 
 \section{Interleaved Circuits and AVX2 Parallel-Ensemble Zero-OSD Decoding}
 \subsection{Interleaved Anti-Hook Schedules}
-On any $w=(3,3,2,2)$ 4D-Koszul code, each of the 6 data planes participates in exactly 10 CNOTs per syndrome round ($5$ $X$-checks and $5$ $Z$-checks). Sequential extraction requires $8+8=16$ CNOT ticks. Solving the exact pairwise CSS commutation inequalities across all overlapping $(X,Z)$ check blocks yields a universal **Depth-12 Interleaved** schedule (`T12`) verified 100\% noiseless-deterministic in Stim 1.16 in both $X$ and $Z$ bases for all $N \in \{21,24,30,36\}$. Similarly, for weight-6 4D cubical codes (including MS $[[96,6,8]]$), we solve an unrestricted **Depth-8 Interleaved** schedule (`T8`) with zero data-qubit idle ticks that preserves full circuit distance $d_{\text{circ}}=(8,8)$. For IBM Gross $[[144,12,12]]$, we implement Bravyi et al.'s exact **Depth-7 Interleaved** circuit~\cite{Bravyi2024Nature} so every baseline operates at its state-of-the-art circuit depth.
+On any $w=(3,3,2,2)$ 4D-Koszul code, each of the 6 data planes participates in exactly 10 CNOTs per syndrome round ($5$ $X$-checks and $5$ $Z$-checks). Sequential extraction requires $8+8=16$ CNOT ticks. Solving the exact pairwise CSS commutation inequalities across all overlapping $(X,Z)$ check blocks yields a universal \textbf{Depth-12 Interleaved} schedule (\texttt{T12}) verified 100\% noiseless-deterministic in Stim 1.16 in both $X$ and $Z$ bases for all $N \in \{21,24,30,36\}$. Similarly, for weight-6 4D cubical codes (including MS $[[96,6,8]]$), we solve an unrestricted \textbf{Depth-8 Interleaved} schedule (\texttt{T8}) with zero data-qubit idle ticks that preserves full circuit distance $d_{\text{circ}}=(8,8)$. For IBM Gross $[[144,12,12]]$, we implement Bravyi et al.'s exact \textbf{Depth-7 Interleaved} circuit~\cite{Bravyi2024Nature} so every baseline operates at its state-of-the-art circuit depth.
 
 \subsection{AVX2 8-Lane Parallel-Ensemble + 2-Level Guided BP-Decimation}
-Diagnostic ablation of our initial serial Relay-BP sliding-window decoder on 4D-Koszul $[[144,12,8]]$ ($W=2$, $p=0.002$) revealed a striking failure distribution: out of $68/5000$ logical failures, **$66$ ($97.1\%$)** occurred exclusively on the $1.9\%$ of window steps where serial Relay-BP failed to converge, whereas converged shots exhibited $\varepsilon_L = 4.43 \times 10^{-6}$---already matching offline full-block IBM Gross.
+Diagnostic ablation of our initial serial Relay-BP sliding-window decoder on 4D-Koszul $[[144,12,8]]$ ($W=2$, $p=0.002$) revealed a striking failure distribution: out of $68/5000$ logical failures, \textbf{$66$ ($97.1\%$)} occurred exclusively on the $1.9\%$ of window steps where serial Relay-BP failed to converge, whereas converged shots exhibited $\varepsilon_L = 4.43 \times 10^{-6}$---already matching offline full-block IBM Gross.
 
-To attack both convergence and worst-case tail latency simultaneously without $O(m^3)$ OSD matrix inversion, we design a branchless SIMD-8 engine (`Simd8RelayDecimDecoder`):
+To attack both convergence and worst-case tail latency simultaneously without $O(m^3)$ OSD matrix inversion, we design a branchless SIMD-8 engine (\texttt{Simd8RelayDecimDecoder}):
 \begin{enumerate}
   \item \textbf{Buffer-Column Merging:} Within each streaming window $[r, r+W-1]$, non-committed buffer columns projecting identically onto window detectors are merged with exact combined fault probability $p_{\text{eff}} = p_1(1-p_2)+p_2(1-p_1)$, removing artificial boundary 2-cycles/4-cycles while keeping commit-region columns intact.
-  \item \textbf{8-Lane AVX2 Parallel Ensemble:} Eight disordered-memory Relay-BP decoders (distinct $\gamma_v^{(l)} \in [-0.35, +0.75]$ and min-sum normalizations $\alpha_l \in [0.55, 0.82]$) execute in lockstep inside `__m256` registers using branchless $\min_1/\min_2$ updates and 1-instruction hard-decision packing (`_mm256_movemask_ps`). Upon convergence of any lane, the engine runs at most 2 extra iterations to select the minimum-LLR-cost codeword across converged lanes.
-  \item \textbf{2-Level Parallel Guided BP-Decimation:} On the $\sim 0.5\text{--}1\%$ of hard syndromes still unconverged after two 18-iteration parallel waves, the engine selects the 8 lowest-posterior variables adjacent to unsatisfied checks of the lowest-syndrome-weight lane, pins one variable per AVX2 lane ($L_0 = -25.0$), and executes 14 parallel BP iterations (followed by one level-2 decimation wave if needed). Worst-case work is strictly bounded at $\le 64$ SIMD iterations with **$0.00\%$ OSD** and maps 1-to-1 to fixed-latency FPGA/ASIC pipelines.
+  \item \textbf{8-Lane AVX2 Parallel Ensemble:} Eight disordered-memory Relay-BP decoders (distinct $\gamma_v^{(l)} \in [-0.35, +0.75]$ and min-sum normalizations $\alpha_l \in [0.55, 0.82]$) execute in lockstep inside \texttt{\_\_m256} registers using branchless $\min_1/\min_2$ updates and 1-instruction hard-decision packing (\texttt{\_mm256\_movemask\_ps}). Upon convergence of any lane, the engine runs at most 2 extra iterations to select the minimum-LLR-cost codeword across converged lanes.
+  \item \textbf{2-Level Parallel Guided BP-Decimation:} On the $\sim 0.5\text{--}1\%$ of hard syndromes still unconverged after two 18-iteration parallel waves, the engine selects the 8 lowest-posterior variables adjacent to unsatisfied checks of the lowest-syndrome-weight lane, pins one variable per AVX2 lane ($L_0 = -25.0$), and executes 14 parallel BP iterations (followed by one level-2 decimation wave if needed). Worst-case work is strictly bounded at $\le 64$ SIMD iterations with \textbf{$0.00\%$ OSD} and maps 1-to-1 to fixed-latency FPGA/ASIC pipelines.
 \end{enumerate}
 
 \section{50,000-Shot Circuit-Level Stim 1.16 Results}
-All circuits are simulated in Stim 1.16 under standard uniform circuit-level depolarizing noise (rate $p$ on 1Q/2Q gates, idle ticks, state preparation, and measurement) with $50{,}000$ Monte Carlo shots per point ($10{,}000$ at $p=0.003$) and exact 95\% Wilson confidence intervals. Per-step and per-block decode latencies ($p_{50}, p_{95}, p_{99}, p_{99.9}$) are measured **single-threaded** (`num_threads=1`) over $1{,}000$ shots ($8{,}000\text{--}12{,}000$ streaming steps) on an x86-64 desktop CPU. Figure~\ref{fig:showdown} and Table~\ref{tab:bench} summarize the results.
+All circuits are simulated in Stim 1.16 under standard uniform circuit-level depolarizing noise (rate $p$ on 1Q/2Q gates, idle ticks, state preparation, and measurement) with $50{,}000$ Monte Carlo shots per point ($10{,}000$ at $p=0.003$) and exact 95\% Wilson confidence intervals. Per-step and per-block decode latencies ($p_{50}, p_{95}, p_{99}, p_{99.9}$) are measured \textbf{single-threaded} (\texttt{num\_threads=1}) over $1{,}000$ shots ($8{,}000\text{--}12{,}000$ streaming steps) on an x86-64 desktop CPU. Figure~\ref{fig:showdown} and Table~\ref{tab:bench} summarize the results.
 
 \begin{figure*}[t]
 \centering
@@ -109,6 +111,7 @@ All circuits are simulated in Stim 1.16 under standard uniform circuit-level dep
 \centering
 \caption{Audited 50,000-shot live Stim 1.16 benchmarks at $p=0.0015$ and $p=0.0020$ (single-thread latencies in $\mu$s; all v0.2 AVX2 entries execute with $0.00\%$ OSD).}
 \label{tab:bench}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
 Code \& Decoding Mode & $p=0.0015$ Fails/50k & $p=0.0015\;\varepsilon_L$ & $p=0.0020$ Fails/50k & $p=0.0020\;\varepsilon_L$ [95\% CI] & OSD & $p=0.0020\;p_{50}/p_{99}$ ($\mu$s) \\
@@ -127,7 +130,8 @@ IBM Gross $[[144,12,12]]$ (D7, Stream $W=2$, AVX2) & 134 / 50,000 & 1.86e-5 & 61
 IBM Gross $[[144,12,12]]$ (D7, Full $R=12$, AVX2) & 6 / 50,000 & 8.33e-7 & 34 / 50,000 & 4.72e-6 [3.38e-6, 6.60e-6] & 0.00\% & 1,125 / \textbf{2,484} (blk) \\
 IBM Gross $[[144,12,12]]$ (D7, Full $R=12$, Hybrid+OSD) & 4 / 30,000 & 9.26e-7 & 32 / 50,000 & 4.45e-6 [3.15e-6, 6.28e-6] & 1.33\% & 679 / 20,796 (blk) \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table*}
 
 Three engineering takeaways emerge directly from Table~\ref{tab:bench}:

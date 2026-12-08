@@ -2,10 +2,11 @@
 
 **4-Cycle-Free 4D Multivariate Koszul Single-Shot qLDPC Codes (`d = 7..12`, `k = 12`), Interleaved Anti-Hook Stim Circuits, Exact 128-bit Minimum-Distance Certification, and an AVX2 8-Lane Parallel-Ensemble Zero-OSD Decoder.**
 
+[![CI](https://github.com/JVCSampaio/koszul4d-qec/actions/workflows/ci.yml/badge.svg)](https://github.com/JVCSampaio/koszul4d-qec/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-`koszul4d-qec` (**v0.2.0**) combines two interlocking breakthroughs audited up to **50,000 shots per point** on live Stim 1.16 gate-level depolarizing noise:
-1. **A 4-Cycle-Free 4D Multivariate Koszul Single-Shot Code Family (`k = 12`, `d = 7, 8, 10, 12`)** — `[[126, 12, 7]]` ($\mathbb{Z}_{21}$), `[[144, 12, 8]]` ($\mathbb{Z}_{24}$), `[[180, 12, 10]]` ($\mathbb{Z}_{30}$), and `[[216, 12, 12]]` ($\mathbb{Z}_{36}$) — shattering the $k = 6$ ceiling of weight-2 4D Abelian lattices with **zero 4-cycles**, check weights $w \in \{7, 8\}$ (avg `7.50`), exact two-sided metachecks ($M_X H_X = 0, M_Z H_Z = 0$), **Depth-12 Interleaved** Stim circuits (100% deterministic in X & Z), and **Depth-1 Hodge-duality Fold-CZ** of full logical symplectic rank `12 / 12`.
+`koszul4d-qec` (**v0.2.0**) combines two interlocking contributions audited up to **50,000 shots per point** on live Stim 1.16 gate-level depolarizing noise:
+1. **A 4-Cycle-Free 4D Multivariate Koszul Single-Shot Code Family (`k = 12`):** `[[126, 12, 7]]` ($\mathbb{Z}_{21}$, exact $d=7$), `[[144, 12, 8]]` ($\mathbb{Z}_{24}$, exact $d=8$), `[[180, 12, d <= 10]]` ($\mathbb{Z}_{30}$, $d \in [8, 10]$), and `[[216, 12, d <= 12]]` ($\mathbb{Z}_{36}$, $d \in [8, 12]$) — shattering the $k = 6$ ceiling of weight-2 4D Abelian lattices with **zero 4-cycles**, check weights $w \in \{7, 8\}$ (avg `7.50`), exact two-sided metachecks ($M_X H_X = 0, M_Z H_Z = 0$), **Depth-12 Interleaved** Stim circuits (100% deterministic in X & Z), and **Depth-1 Hodge-duality Fold-CZ** of full logical symplectic rank `12 / 12`.
 2. **A Portable AVX2 / SIMD 8-Lane Parallel-Ensemble + 2-Level Guided BP-Decimation Zero-OSD Engine (`0.00%` OSD)** — executing 8 diverse disordered-memory Relay-BP decoders simultaneously inside `__m256` registers with branchless check-node updates, buffer-column merging, and 2-level parallel variable-pinning decimation — delivering an **`8×–12×` single-thread `p99` tail-latency collapse** and **`3×–21×` lower streaming error rates** across **every** tested code (including IBM Gross and Microsoft 4D-Hadamard).
 
 ![koszul4d-qec v0.2.0 50k-Shot Showdown](docs/benchmark_v02_avx2_showdown.png)
@@ -37,19 +38,29 @@ Every baseline runs its full state-of-the-art interleaved circuit: **Depth-7 Int
 
 ---
 
-## Certified 4D-Koszul Code Catalog
+## Certified Code Catalog & Total Physical Qubit Footprint
 
-All `4D-Koszul` codes below are 100% connected (`comps=(1,1)`), exact two-sided single-shot ($M_X H_X = 0, M_Z H_Z = 0$), have Depth-1 Hodge Fold-CZ rank `12 / 12`, and are certified exhaustively via C++20 128-bit MITM (`cert128_mitm`, zero ISD heuristics) for $d \ge 8$ (exact $d = 7, 8$ with witnesses on `126/144`, and exact algebraic witnesses + 400-trial ISD confirming `d_ub = (10, 10)` and `(12, 12)` on `180/216`).
+To ensure an apples-to-apples hardware comparison, the table below lists **total physical qubits (`n_data + n_anc`)** and **total physical qubits per logical qubit (`n_tot / k`)**, and explicitly separates **exhaustively certified exact minimum distances** (`cert128_mitm`, zero ISD heuristics) from **certified lower bounds with randomized ISD upper bounds**:
 
-| Code | Group | `[[n, k, d]]` | Check Weight | 4-Cycles | Metachecks (`rk / N`) | Interleaved Depth | Exact Polynomials `(A0, A1, A2, A3)` |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **4D-Koszul (d=12)** | $\mathbb{Z}_{36}$ | **`[[216, 12, 12]]`** | `7–8` (`7.50`) | **`0`** | Two-sided (`34/36`) | **Depth-12** | `[(0,34,29), (0,10,14), (0,27), (0,15)]` |
-| **4D-Koszul (d=10)** | $\mathbb{Z}_{30}$ | **`[[180, 12, 10]]`** | `7–8` (`7.50`) | **`0`** | Two-sided (`28/30`) | **Depth-12** | `[(0,16,5), (0,7,8), (0,18), (0,3)]` |
-| **4D-Koszul (d=8)** | $\mathbb{Z}_{24}$ | **`[[144, 12, 8]]`** | `7–8` (`7.50`) | **`0`** | Two-sided (`22/24`) | **Depth-12** | `[(0,16,2), (0,19,23), (0,3), (0,15)]` |
-| **4D-Koszul (d=7)** | $\mathbb{Z}_{21}$ | **`[[126, 12, 7]]`** | `7–8` (`7.50`) | **`0`** | Two-sided (`19/21`) | **Depth-12** | `[(0,19,11), (0,1,17), (0,15), (0,18)]` |
-| **4D-Koszul (Compact)** | $\mathbb{Z}_{15}$ | **`[[90, 12, 8]]`** | `8–9` (`8.25`) | `180` | Two-sided (`13/15`) | Sequential | `[(0,13,14), (0,8,10), (0,4,11), (0,12)]` |
-| MS 4D-Hadamard [1] | $\mathbb{Z}^4 / \Lambda_H$ | `[[96, 6, 8]]` | `6` | `384` | Two-sided (`15/16`) | **Depth-8 (0 idle)** | Hadamard quotient lattice |
-| IBM Gross [3] | $\mathbb{Z}_{12} \times \mathbb{Z}_6$ | `[[144, 12, 12]]` | `6` | `> 0` | None | **Depth-7** | $A=x^3+y+y^2,\; B=y^3+x+x^2$ |
+- **`[[126, 12, 7]]` and `[[144, 12, 8]]`:** $d_X = d_Z = 7$ and $d_X = d_Z = 8$ are **certified exact** via exhaustive 128-bit MITM (`cert128_mitm`) plus explicit minimum-weight $X$ and $Z$ witnesses.
+- **`[[180, 12, d <= 10]]` and `[[216, 12, d <= 12]]`:** $d_X, d_Z \ge 8$ is **certified exhaustively** via `cert128_mitm` (zero logical operators of weight $\le 7$), explicit algebraic witnesses realize weight `10` and `12` ($d \in [8, 10]$ and $d \in [8, 12]$), and 400-trial randomized ISD finds **zero** logical operators below weight `10` and `12`, respectively.
+- **Total qubit efficiency vs Microsoft `[[96, 6, 8]]`:** `4D-Koszul [[144, 12, 8]]` requires **`28.0` total qubits/logical** (`25%` more compact than Microsoft's `37.3` total qubits/logical, and only `1.17×` IBM Gross's `24.0` while adding two-sided single-shot metachecks). `4D-Koszul [[180, 12, d <= 10]]` (`35.0` qubits/logical) also remains more compact per logical qubit than Microsoft `[[96, 6, 8]]`. `4D-Koszul [[216, 12, d <= 12]]` (`504` total qubits = `1.75×` IBM Gross) trades physical overhead to unlock `W = 3` Zero-OSD streaming outperforming IBM Gross `R = 12`, and `7.5×` lower error at `R = 8` vs `R = 12`.
+
+| Code | Group | `[[n, k, d]]` | Distance Audit | `n_data + n_anc = n_tot` (`n_tot / k`) | Check Wt | 4-Cyc | Metachecks (`rk/N`) | Depth |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **4D-Koszul (Z36)** | $\mathbb{Z}_{36}$ | **`[[216, 12, <=12]]`** | `d >= 8` exact; `d_ISD = 12` | `216 + 288 = 504` (`42.0/k`) | `7–8` (`7.50`) | **`0`** | Two-sided (`34/36`) | **D12** |
+| **4D-Koszul (Z30)** | $\mathbb{Z}_{30}$ | **`[[180, 12, <=10]]`** | `d >= 8` exact; `d_ISD = 10` | `180 + 240 = 420` (`35.0/k`) | `7–8` (`7.50`) | **`0`** | Two-sided (`28/30`) | **D12** |
+| **4D-Koszul (Z24)** | $\mathbb{Z}_{24}$ | **`[[144, 12, 8]]`** | **`d = 8` EXACT** | `144 + 192 = 336` (**`28.0/k`**) | `7–8` (`7.50`) | **`0`** | Two-sided (`22/24`) | **D12** |
+| **4D-Koszul (Z21)** | $\mathbb{Z}_{21}$ | **`[[126, 12, 7]]`** | **`d = 7` EXACT** | `126 + 168 = 294` (**`24.5/k`**) | `7–8` (`7.50`) | **`0`** | Two-sided (`19/21`) | **D12** |
+| **4D-Koszul (Z15)** | $\mathbb{Z}_{15}$ | **`[[90, 12, >=8]]`** | `d >= 8` exact | `90 + 120 = 210` (**`17.5/k`**) | `8–9` (`8.25`) | `180` | Two-sided (`13/15`) | Seq |
+| MS 4D-Hadamard [1] | $\mathbb{Z}^4 / \Lambda_H$ | `[[96, 6, 8]]` | `d = 8` exact [1] | `96 + 128 = 224` (`37.3/k`) | `6` | `384` | Two-sided (`15/16`) | **D8** |
+| IBM Gross [3] | $\mathbb{Z}_{12} \times \mathbb{Z}_6$ | `[[144, 12, 12]]` | `d = 12` [3] | `144 + 144 = 288` (`24.0/k`) | `6` | `> 0` | None | **D7** |
+
+**Exact polynomials `(A0, A1, A2, A3)` for all 4-cycle-free `4D-Koszul` codes (all have `comps=(1,1)` and Depth-1 Hodge Fold-CZ rank `12/12`):**
+- `[[126, 12, 7]]` ($\mathbb{Z}_{21}$): `[(0, 19, 11), (0, 1, 17), (0, 15), (0, 18)]`
+- `[[144, 12, 8]]` ($\mathbb{Z}_{24}$): `[(0, 16, 2), (0, 19, 23), (0, 3), (0, 15)]`
+- `[[180, 12, <=10]]` ($\mathbb{Z}_{30}$): `[(0, 16, 5), (0, 7, 8), (0, 18), (0, 3)]`
+- `[[216, 12, <=12]]` ($\mathbb{Z}_{36}$): `[(0, 34, 29), (0, 10, 14), (0, 27), (0, 15)]`
 
 ---
 

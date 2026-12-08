@@ -118,6 +118,35 @@ def _bind(lib: ctypes.CDLL) -> ctypes.CDLL:
         ctypes.c_void_p,
     ]
     lib.k4d_simd8_decode_batch.restype = ctypes.c_int
+
+    lib.k4d_quant_create.argtypes = [
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+    ]
+    lib.k4d_quant_create.restype = ctypes.c_void_p
+
+    lib.k4d_quant_destroy.argtypes = [ctypes.c_void_p]
+    lib.k4d_quant_destroy.restype = None
+
+    lib.k4d_quant_decode_batch.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_float,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_void_p,
+    ]
+    lib.k4d_quant_decode_batch.restype = ctypes.c_int
     return lib
 
 

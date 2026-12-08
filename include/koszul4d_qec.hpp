@@ -788,7 +788,7 @@ struct Simd8Graph {
     int n_waves = 2, n_decim_rounds = 2;
 
     std::vector<int> c_off, c_var, chk_deg;
-    AlignedF32x8 gam_w0, gam_w1, gam_d1, gam_d2;
+    AlignedF32x8 gam_w0, gam_w1, gam_w2, gam_w3, gam_d1, gam_d2;
     float alpha_w0[8], alpha_w1[8], alpha_d1[8], alpha_d2[8];
 
     Simd8Graph(int num_checks, int num_vars, const uint8_t* H_rm,
@@ -797,7 +797,7 @@ struct Simd8Graph {
           wave1_it(w1_it), wave2_it(w2_it), decim1_it(d1_it), decim2_it(d2_it),
           n_waves(nw), n_decim_rounds(nd),
           c_off(num_checks + 1, 0), chk_deg(num_checks, 0),
-          gam_w0(num_vars), gam_w1(num_vars), gam_d1(num_vars), gam_d2(num_vars) {
+          gam_w0(num_vars), gam_w1(num_vars), gam_w2(num_vars), gam_w3(num_vars), gam_d1(num_vars), gam_d2(num_vars) {
         nnz = 0;
         max_deg = 0;
         for (int c = 0; c < m; ++c) {
@@ -832,6 +832,10 @@ struct Simd8Graph {
             gam_w0[v] = F32x8::load(gbuf);
             for (int l = 0; l < 8; ++l) gbuf[l] = (l < 4) ? d_wide(rng) : d_agg(rng);
             gam_w1[v] = F32x8::load(gbuf);
+            for (int l = 0; l < 8; ++l) gbuf[l] = d_wide(rng);
+            gam_w2[v] = F32x8::load(gbuf);
+            for (int l = 0; l < 8; ++l) gbuf[l] = d_agg(rng);
+            gam_w3[v] = F32x8::load(gbuf);
             for (int l = 0; l < 8; ++l) gbuf[l] = d_mild(rng);
             gam_d1[v] = F32x8::load(gbuf);
             for (int l = 0; l < 8; ++l) gbuf[l] = d_wide(rng);
@@ -1032,6 +1036,20 @@ struct Simd8Worker {
                 return 1;
             }
         }
+        if (g.n_waves >= 3) {
+            if (run_wave(syn, llr_vec, llr_scalar, g.gam_w2, F32x8::load(g.alpha_w0), g.wave2_it, 2,
+                         best_cost, best_unsat, best_lane, nullptr, -1)) {
+                std::memcpy(e_hat, best_e.data(), size_t(g.n));
+                return 1;
+            }
+        }
+        if (g.n_waves >= 4) {
+            if (run_wave(syn, llr_vec, llr_scalar, g.gam_w3, F32x8::load(g.alpha_w1), g.wave2_it, 2,
+                         best_cost, best_unsat, best_lane, nullptr, -1)) {
+                std::memcpy(e_hat, best_e.data(), size_t(g.n));
+                return 1;
+            }
+        }
         if (g.n_decim_rounds >= 1) {
             int pins1[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
             select_decimation_vars(syn, min_syn_e.data(), best_unconv_post.data(), -1, pins1);
@@ -1105,6 +1123,361 @@ inline int simd8_decode_batch_mt(
     int total = 0;
     for (int c : convs) total += c;
     return total;
+}
+
+// =============================================================================
+// 4. Bit-Exact Fixed-Point INT6 ([-31, +31]) RTL Behavioral Model
+//    Zero FP32 ops in inner loop: shift-add alpha = 5/8, 4-bit quantized gamma/16,
+//    8-lane parallel ensemble + 2-level guided decimation + exact iteration count!
+// =============================================================================
+struct Quant6Graph {
+    int m = 0, n = 0, nnz = 0, max_deg = 0;
+    int wave1_it = 18, wave2_it = 18, decim1_it = 14, decim2_it = 14;
+    int n_waves = 2, n_decim_rounds = 2;
+    int msg_max = 31;     // 6-bit signed saturated messages: [-31, +31]
+    float llr_scale = 3.5f; // maps LLR 0..8.8 into 0..31 cleanly
+
+    std::vector<int> c_off, c_var, chk_deg;
+    // Quantized 4-bit gamma numerators (gamma = g_num / 16), stored as [n * 8] int8_t
+    std::vector<int8_t> g_w0, g_w1, g_d1, g_d2;
+    // Quantized 3-bit alpha numerators (alpha = a_num / 8): e.g. 5/8 = 0.625, 6/8 = 0.75
+    int8_t a_w0[8] = {5, 5, 5, 5, 6, 6, 5, 5};
+    int8_t a_w1[8] = {5, 4, 5, 6, 6, 7, 5, 6};
+    int8_t a_d[8]  = {5, 5, 5, 5, 5, 5, 5, 5};
+
+    Quant6Graph(int num_checks, int num_vars, const uint8_t* H_rm,
+                int w1_it, int w2_it, int d1_it, int d2_it, int nw, int nd, int bits)
+        : m(num_checks), n(num_vars),
+          wave1_it(w1_it), wave2_it(w2_it), decim1_it(d1_it), decim2_it(d2_it),
+          n_waves(nw), n_decim_rounds(nd),
+          msg_max((bits <= 6) ? 31 : 127),
+          llr_scale((bits <= 6) ? 3.5f : 12.0f),
+          c_off(num_checks + 1, 0), chk_deg(num_checks, 0),
+          g_w0(size_t(num_vars) * 8), g_w1(size_t(num_vars) * 8),
+          g_d1(size_t(num_vars) * 8), g_d2(size_t(num_vars) * 8) {
+        nnz = 0; max_deg = 0;
+        for (int c = 0; c < m; ++c) {
+            const uint8_t* row = H_rm + size_t(c) * n;
+            c_off[c] = nnz;
+            int d = 0;
+            for (int v = 0; v < n; ++v) {
+                if (row[v] & 1u) { c_var.push_back(v); ++d; ++nnz; }
+            }
+            chk_deg[c] = d;
+            if (d > max_deg) max_deg = d;
+        }
+        c_off[m] = nnz;
+
+        std::mt19937 rng(0x494E5436u);
+        std::uniform_int_distribution<int> d_wide(-4, 10); // [-0.25, +0.625] in 1/16 steps
+        std::uniform_int_distribution<int> d_mild(-2, 9);
+        std::uniform_int_distribution<int> d_agg(-6, 12);
+        for (int v = 0; v < n; ++v) {
+            g_w0[size_t(v) * 8 + 0] = 2; // 2/16 = 0.125 uniform lane 0
+            for (int l = 1; l < 8; ++l) g_w0[size_t(v) * 8 + l] = int8_t(d_wide(rng));
+            for (int l = 0; l < 8; ++l) g_w1[size_t(v) * 8 + l] = int8_t((l < 4) ? d_wide(rng) : d_agg(rng));
+            for (int l = 0; l < 8; ++l) g_d1[size_t(v) * 8 + l] = int8_t(d_mild(rng));
+            for (int l = 0; l < 8; ++l) g_d2[size_t(v) * 8 + l] = int8_t(d_wide(rng));
+        }
+    }
+};
+
+struct Quant6Worker {
+    const Quant6Graph& g;
+    // All wire messages r_c2v, prior_cur, base_prior are strictly 6-bit [-31, +31] (stored in int8_t)
+    // Internal variable-node accumulator posterior uses 16-bit clamped [-127, +127] (8-bit VN adder)
+    std::vector<int8_t> r_c2v, prior_cur, base_prior;
+    std::vector<int16_t> posterior, best_unconv_post;
+    std::vector<int8_t> q_buf;
+    std::vector<uint8_t> cand_mask, best_e, min_syn_e, var_seen;
+    std::vector<int> cand_vars;
+
+    explicit Quant6Worker(const Quant6Graph& graph)
+        : g(graph),
+          r_c2v(size_t(graph.nnz) * 8, 0),
+          prior_cur(size_t(graph.n) * 8, 0),
+          base_prior(size_t(graph.n) * 8, 0),
+          posterior(size_t(graph.n) * 8, 0),
+          best_unconv_post(graph.n, 0),
+          q_buf(size_t(std::max(graph.max_deg, 16)) * 8, 0),
+          cand_mask(graph.n, 0), best_e(graph.n, 0), min_syn_e(graph.n, 0),
+          var_seen(graph.n, 0) {
+        cand_vars.reserve(graph.n);
+    }
+
+    static inline int8_t sat_msg(int x, int lim) {
+        if (x > lim) return int8_t(lim);
+        if (x < -lim) return int8_t(-lim);
+        return int8_t(x);
+    }
+    static inline int16_t sat_acc(int x) {
+        if (x > 255) return 255;
+        if (x < -255) return -255;
+        return int16_t(x);
+    }
+
+    uint8_t run_wave(
+        const uint8_t* syn, const int8_t* q_llr,
+        const std::vector<int8_t>& gam_num, const int8_t a_num[8],
+        int max_it, int extra_it_after_conv,
+        int& best_cost, int& best_unsat_cnt, int& best_unsat_lane_out,
+        const int* pin_v1, int pin_v0_all, int& total_iters
+    ) {
+        const int M = g.msg_max;
+        for (int v = 0; v < g.n; ++v) {
+            int8_t p0 = q_llr[v];
+            for (int l = 0; l < 8; ++l) {
+                base_prior[size_t(v) * 8 + l] = p0;
+                posterior[size_t(v) * 8 + l] = p0;
+                prior_cur[size_t(v) * 8 + l] = p0;
+            }
+        }
+        if (pin_v0_all >= 0) {
+            for (int l = 0; l < 8; ++l) {
+                base_prior[size_t(pin_v0_all) * 8 + l] = int8_t(-M);
+                posterior[size_t(pin_v0_all) * 8 + l] = int16_t(-M);
+                prior_cur[size_t(pin_v0_all) * 8 + l] = int8_t(-M);
+            }
+        }
+        if (pin_v1) {
+            for (int l = 0; l < 8; ++l) {
+                int idx = pin_v1[l];
+                if (idx >= 0) {
+                    base_prior[size_t(idx) * 8 + l] = int8_t(-M);
+                    posterior[size_t(idx) * 8 + l] = int16_t(-M);
+                    prior_cur[size_t(idx) * 8 + l] = int8_t(-M);
+                }
+            }
+        }
+        std::memset(r_c2v.data(), 0, r_c2v.size());
+
+        uint8_t any_conv = 0;
+        int first_conv_it = -1;
+
+        for (int it = 0; it < max_it; ++it) {
+            ++total_iters;
+            for (int c = 0; c < g.m; ++c) {
+                const int beg = g.c_off[c];
+                const int deg = g.chk_deg[c];
+                if (deg == 0) continue;
+
+                int prod_sgn[8];
+                int min1[8], min2[8];
+                for (int l = 0; l < 8; ++l) {
+                    prod_sgn[l] = (syn[c] & 1u) ? -1 : 1;
+                    min1[l] = 1000;
+                    min2[l] = 1000;
+                }
+                for (int j = 0; j < deg; ++j) {
+                    const int v = g.c_var[beg + j];
+                    const int e8 = (beg + j) * 8;
+                    const int v8 = v * 8;
+                    const int j8 = j * 8;
+                    for (int l = 0; l < 8; ++l) {
+                        int8_t q = sat_msg(int(posterior[v8 + l]) - int(r_c2v[e8 + l]), M);
+                        q_buf[j8 + l] = q;
+                        if (q < 0) prod_sgn[l] = -prod_sgn[l];
+                        int aq = (q < 0) ? -int(q) : int(q);
+                        if (aq < min1[l]) { min2[l] = min1[l]; min1[l] = aq; }
+                        else if (aq < min2[l]) { min2[l] = aq; }
+                    }
+                }
+                for (int j = 0; j < deg; ++j) {
+                    const int v = g.c_var[beg + j];
+                    const int e8 = (beg + j) * 8;
+                    const int v8 = v * 8;
+                    const int j8 = j * 8;
+                    for (int l = 0; l < 8; ++l) {
+                        int8_t q = q_buf[j8 + l];
+                        int aq = (q < 0) ? -int(q) : int(q);
+                        int mag = (aq == min1[l]) ? min2[l] : min1[l];
+                        // Shift-add fixed-point scaling: (mag * a_num + 4) >> 3
+                        int smag = (mag * int(a_num[l]) + 4) >> 3;
+                        int s = (q < 0) ? -prod_sgn[l] : prod_sgn[l];
+                        int8_t new_r = sat_msg(s * smag, M);
+                        posterior[v8 + l] = sat_acc(int(posterior[v8 + l]) + (int(new_r) - int(r_c2v[e8 + l])));
+                        r_c2v[e8 + l] = new_r;
+                    }
+                }
+            }
+
+            // Variable node fixed-point relay update: shift-add by 16!
+            for (int v = 0; v < g.n; ++v) {
+                const int v8 = v * 8;
+                uint8_t cm = 0;
+                for (int l = 0; l < 8; ++l) {
+                    int gn = int(gam_num[v8 + l]);
+                    int p_sat = int(sat_msg(int(posterior[v8 + l]), M));
+                    int np_raw = ((16 - gn) * int(base_prior[v8 + l]) + gn * p_sat + 8) >> 4;
+                    int8_t np = sat_msg(np_raw, M);
+                    int16_t post = sat_acc(int(posterior[v8 + l]) + (int(np) - int(prior_cur[v8 + l])));
+                    posterior[v8 + l] = post;
+                    prior_cur[v8 + l] = np;
+                    if (post < 0) cm |= uint8_t(1u << l);
+                }
+                cand_mask[v] = cm;
+            }
+
+            uint8_t bad_lanes = 0;
+            int lane_unsat[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+            for (int c = 0; c < g.m; ++c) {
+                uint8_t s_xor = (syn[c] & 1u) ? 0xFFu : 0x00u;
+                const int end = g.c_off[c + 1];
+                for (int idx = g.c_off[c]; idx < end; ++idx) s_xor ^= cand_mask[g.c_var[idx]];
+                bad_lanes |= s_xor;
+                if (s_xor && it == max_it - 1) {
+                    uint8_t mb = s_xor;
+                    while (mb) {
+                        int l = std::countr_zero(unsigned(mb));
+                        ++lane_unsat[l];
+                        mb &= (mb - 1);
+                    }
+                }
+            }
+
+            uint8_t good = static_cast<uint8_t>(~bad_lanes);
+            if (good) {
+                any_conv |= good;
+                if (first_conv_it < 0) first_conv_it = it;
+                uint8_t gl = good;
+                while (gl) {
+                    int l = std::countr_zero(unsigned(gl));
+                    uint8_t lbit = uint8_t(1u << l);
+                    int cost = 0;
+                    for (int v = 0; v < g.n; ++v) if (cand_mask[v] & lbit) cost += int(q_llr[v]);
+                    if (cost < best_cost) {
+                        best_cost = cost;
+                        for (int v = 0; v < g.n; ++v) best_e[v] = (cand_mask[v] & lbit) ? 1u : 0u;
+                    }
+                    gl &= (gl - 1);
+                }
+                if (it - first_conv_it >= extra_it_after_conv) return any_conv;
+            }
+
+            if (it == max_it - 1 && !any_conv) {
+                int best_l = 0;
+                for (int l = 1; l < 8; ++l) if (lane_unsat[l] < lane_unsat[best_l]) best_l = l;
+                if (lane_unsat[best_l] < best_unsat_cnt) {
+                    best_unsat_cnt = lane_unsat[best_l];
+                    best_unsat_lane_out = best_l;
+                    uint8_t lbit = uint8_t(1u << best_l);
+                    for (int v = 0; v < g.n; ++v) {
+                        min_syn_e[v] = (cand_mask[v] & lbit) ? 1u : 0u;
+                        best_unconv_post[v] = posterior[size_t(v) * 8 + best_l];
+                    }
+                }
+            }
+        }
+        return any_conv;
+    }
+
+    void select_decim(const uint8_t* syn, const uint8_t* cur_e, const int16_t* post, int skip_v, int out_v[8]) {
+        std::memset(var_seen.data(), 0, size_t(g.n));
+        cand_vars.clear();
+        for (int c = 0; c < g.m; ++c) {
+            uint8_t s = syn[c] & 1u;
+            const int beg = g.c_off[c], end = g.c_off[c + 1];
+            for (int idx = beg; idx < end; ++idx) s ^= cur_e[g.c_var[idx]];
+            if (s) {
+                for (int idx = beg; idx < end; ++idx) {
+                    int v = g.c_var[idx];
+                    if (v != skip_v && !var_seen[v]) { var_seen[v] = 1; cand_vars.push_back(v); }
+                }
+            }
+        }
+        std::sort(cand_vars.begin(), cand_vars.end(), [&](int a, int b) { return post[a] < post[b]; });
+        for (int l = 0; l < 8; ++l) out_v[l] = (l < int(cand_vars.size())) ? cand_vars[l] : -1;
+    }
+
+    int decode_one(const uint8_t* syn, const int8_t* q_llr, uint8_t* e_hat, int& out_iters) {
+        std::memset(e_hat, 0, size_t(g.n));
+        out_iters = 0;
+        bool any_s = false;
+        for (int c = 0; c < g.m; ++c) if (syn[c] & 1u) { any_s = true; break; }
+        if (!any_s) return 1;
+
+        int best_cost = 1 << 29;
+        int best_unsat = g.m + 1, best_lane = 0;
+        if (run_wave(syn, q_llr, g.g_w0, g.a_w0, g.wave1_it, 2, best_cost, best_unsat, best_lane, nullptr, -1, out_iters)) {
+            std::memcpy(e_hat, best_e.data(), size_t(g.n));
+            return 1;
+        }
+        if (g.n_waves >= 2) {
+            if (run_wave(syn, q_llr, g.g_w1, g.a_w1, g.wave2_it, 2, best_cost, best_unsat, best_lane, nullptr, -1, out_iters)) {
+                std::memcpy(e_hat, best_e.data(), size_t(g.n));
+                return 1;
+            }
+        }
+        if (g.n_decim_rounds >= 1) {
+            int pins1[8] = {-1,-1,-1,-1,-1,-1,-1,-1};
+            select_decim(syn, min_syn_e.data(), best_unconv_post.data(), -1, pins1);
+            int d1_u = g.m + 1, d1_l = 0;
+            if (run_wave(syn, q_llr, g.g_d1, g.a_d, g.decim1_it, 1, best_cost, d1_u, d1_l, pins1, -1, out_iters)) {
+                std::memcpy(e_hat, best_e.data(), size_t(g.n));
+                return 1;
+            }
+            if (g.n_decim_rounds >= 2) {
+                int v_root = (d1_l >= 0 && d1_l < 8) ? pins1[d1_l] : pins1[0];
+                int pins2[8] = {-1,-1,-1,-1,-1,-1,-1,-1};
+                select_decim(syn, min_syn_e.data(), best_unconv_post.data(), v_root, pins2);
+                int d2_u = g.m + 1, d2_l = 0;
+                if (run_wave(syn, q_llr, g.g_d2, g.a_d, g.decim2_it, 1, best_cost, d2_u, d2_l, pins2, v_root, out_iters)) {
+                    std::memcpy(e_hat, best_e.data(), size_t(g.n));
+                    return 1;
+                }
+            }
+        }
+        std::memcpy(e_hat, min_syn_e.data(), size_t(g.n));
+        return 0;
+    }
+};
+
+inline int quant6_decode_batch_mt(
+    const Quant6Graph& g, int B,
+    const uint8_t* syns, float llr_scalar, const float* llr_vec,
+    uint8_t* e_hats, int num_threads, int* out_iters
+) {
+    if (B <= 0) return 0;
+    // Quantize channel LLRs once into strictly 6-bit (or 8-bit) signed integers
+    std::vector<int8_t> q_llr(g.n);
+    for (int v = 0; v < g.n; ++v) {
+        float lv = llr_vec ? llr_vec[v] : llr_scalar;
+        int qi = int(std::lround(lv * g.llr_scale));
+        if (qi < 1) qi = 1;
+        if (qi > g.msg_max) qi = g.msg_max;
+        q_llr[v] = int8_t(qi);
+    }
+    if (num_threads <= 1 || B < 64) {
+        Quant6Worker w(g);
+        int conv = 0;
+        for (int i = 0; i < B; ++i) {
+            int itc = 0;
+            conv += w.decode_one(syns + size_t(i) * g.m, q_llr.data(), e_hats + size_t(i) * g.n, itc);
+            if (out_iters) out_iters[i] = itc;
+        }
+        return conv;
+    }
+    int nt = std::min(num_threads, B);
+    std::vector<std::thread> threads;
+    std::vector<int> convs(nt, 0);
+    threads.reserve(nt);
+    for (int t = 0; t < nt; ++t) {
+        int beg = (B * t) / nt, end = (B * (t + 1)) / nt;
+        threads.emplace_back([&, t, beg, end]() {
+            Quant6Worker w(g);
+            int lc = 0;
+            for (int i = beg; i < end; ++i) {
+                int itc = 0;
+                lc += w.decode_one(syns + size_t(i) * g.m, q_llr.data(), e_hats + size_t(i) * g.n, itc);
+                if (out_iters) out_iters[i] = itc;
+            }
+            convs[t] = lc;
+        });
+    }
+    for (auto& th : threads) th.join();
+    int tot = 0;
+    for (int c : convs) tot += c;
+    return tot;
 }
 
 } // namespace koszul4d

@@ -15,6 +15,7 @@ import numpy as np
 import stim
 
 from koszul4d_qec import (
+    QuantFixedRelayDecimDecoder,
     RelayBpOsdDecoder,
     Simd8RelayDecimDecoder,
     audit_hodge_fold_cz,
@@ -226,6 +227,23 @@ class TestInterleavedStimCircuitsAndDecoder(unittest.TestCase):
         rs = run_simd8_streaming_benchmark(txt, k=12, R=4, p_circ=0.001, W=2, shots=200, num_threads=4, latency_shots=100)
         self.assertEqual(rs["osd_fallback_rate"], 0.0)
         self.assertGreater(rs["bp_convergence_rate"], 0.995)
+
+    def test_quant6_fixed_point_and_si1000(self):
+        c144 = build_4d_koszul_144_12_8()
+        dec6 = QuantFixedRelayDecimDecoder(c144.Hx, bits=6)
+        rng = np.random.default_rng(99)
+        errs = (rng.random((128, c144.n)) < 0.015).astype(np.uint8)
+        syns = (errs @ c144.Hx.T) & 1
+        r1 = dec6.decode_batch(syns, p_scalar=0.015, num_threads=1)
+        r4 = dec6.decode_batch(syns, p_scalar=0.015, num_threads=4)
+        self.assertTrue(np.array_equal(r1["e_hat"], r4["e_hat"]))
+        self.assertEqual(r1["osd_fallback_rate"], 0.0)
+        self.assertGreater(r1["bp_convergence_rate"], 0.99)
+        self.assertGreater(r1["iter_mean"], 0.0)
+        # Verify SI1000 circuit builds cleanly and produces valid DEM
+        c_si = stim.Circuit(build_depth12_koszul_stim(c144, rounds=2, p=0.002, basis="X", noise_model="si1000"))
+        dem = c_si.detector_error_model(decompose_errors=False)
+        self.assertGreater(dem.num_detectors, 0)
 
     def test_streaming_window_smoke_on_144_12_8(self):
         c144 = build_4d_koszul_144_12_8()

@@ -76,3 +76,23 @@ K4D_EXPORT int k4d_simd8_decode_batch(
     const auto* g = static_cast<const koszul4d::Simd8Graph*>(h);
     return koszul4d::simd8_decode_batch_mt(*g, B, syns, llr_scalar, llr_vec, e_hats, num_threads, out_lat_us);
 }
+
+K4D_EXPORT void* k4d_quant_create(
+    int m, int n, const uint8_t* H,
+    int w1_it, int w2_it, int d1_it, int d2_it, int nw, int nd, int bits
+) {
+    return new koszul4d::Quant6Graph(m, n, H, w1_it, w2_it, d1_it, d2_it, nw, nd, bits);
+}
+
+K4D_EXPORT void k4d_quant_destroy(void* h) {
+    delete static_cast<koszul4d::Quant6Graph*>(h);
+}
+
+K4D_EXPORT int k4d_quant_decode_batch(
+    void* h, int B, const uint8_t* syns,
+    float llr_scalar, const float* llr_vec,
+    uint8_t* e_hats, int num_threads, int* out_iters
+) {
+    const auto* g = static_cast<const koszul4d::Quant6Graph*>(h);
+    return koszul4d::quant6_decode_batch_mt(*g, B, syns, llr_scalar, llr_vec, e_hats, num_threads, out_iters);
+}

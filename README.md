@@ -5,7 +5,7 @@
 [![CI](https://github.com/JVCSampaio/koszul4d-qec/actions/workflows/ci.yml/badge.svg)](https://github.com/JVCSampaio/koszul4d-qec/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-`koszul4d-qec` (**v0.2.0**) combines two interlocking contributions audited up to **50,000 shots per point** on live Stim 1.16 gate-level depolarizing noise:
+`koszul4d-qec` (**v0.3.0**) combines two interlocking contributions audited up to **50,000 shots per point** on live Stim 1.16 (under both uniform depolarizing and superconducting **SI1000** noise, benchmarked against external **`ldpc.BpLsdDecoder` v2.4.1** and validated in **bit-exact `INT6` fixed-point**):
 1. **A 4-Cycle-Free 4D Multivariate Koszul Single-Shot Code Family (`k = 12`):** `[[126, 12, 7]]` ($\mathbb{Z}_{21}$, exact $d=7$), `[[144, 12, 8]]` ($\mathbb{Z}_{24}$, exact $d=8$), `[[180, 12, d <= 10]]` ($\mathbb{Z}_{30}$, $d \in [8, 10]$), and `[[216, 12, d <= 12]]` ($\mathbb{Z}_{36}$, $d \in [8, 12]$) — shattering the $k = 6$ ceiling of weight-2 4D Abelian lattices with **zero 4-cycles**, check weights $w \in \{7, 8\}$ (avg `7.50`), exact two-sided metachecks ($M_X H_X = 0, M_Z H_Z = 0$), **Depth-12 Interleaved** Stim circuits (100% deterministic in X & Z), and **Depth-1 Hodge-duality Fold-CZ** of full logical symplectic rank `12 / 12`.
 2. **A Portable AVX2 / SIMD 8-Lane Parallel-Ensemble + 2-Level Guided BP-Decimation Zero-OSD Engine (`0.00%` OSD)** — executing 8 diverse disordered-memory Relay-BP decoders simultaneously inside `__m256` registers with branchless check-node updates, buffer-column merging, and 2-level parallel variable-pinning decimation — delivering an **`8×–12×` single-thread `p99` tail-latency collapse** and **`3×–21×` lower streaming error rates** across **every** tested code (including IBM Gross and Microsoft 4D-Hadamard).
 
@@ -97,6 +97,52 @@ Full raw JSON is archived in [`docs/v02_avx2_showdown.json`](docs/v02_avx2_showd
 | `IBM Gross [[144,12,12]]` (D7, `Stream W=2` AVX2) | `610 / 50,000` | `8.52e-5` | `[7.87e-5, 9.23e-5]` | `0.00%` | `430` | `103 / 240 / 867 / 1,727` (step) |
 | `IBM Gross [[144,12,12]]` (D7, `Full R=12` AVX2) | `34 / 50,000` | `4.72e-6` | `[3.38e-6, 6.60e-6]` | **`0.00%`** | `3,006` | `1,125 / 1,622 / 2,484 / 7,435` (blk) |
 | *Ref (v0.1):* `IBM Gross` (D7, `Full R=12` Hybrid+OSD) | `32 / 50,000` | `4.45e-6` | `[3.15e-6, 6.28e-6]` | `1.33%` | `1,559` | `679 / 4,530 / 20,796 / —` (blk) |
+
+---
+
+## Reviewer Hardening (`v0.3.0`): External `BpLsdDecoder`, Bit-Exact `INT6` RTL Model & Superconducting `SI1000`
+
+Full audited JSON is stored in [`docs/v03_reviewer_audit.json`](docs/v03_reviewer_audit.json) (`scripts/run_v03_reviewer_audit.py`).
+
+![koszul4d-qec v0.3.0 Reviewer Hardening](docs/benchmark_v03_reviewer_audit.png)
+
+### 1. Head-to-Head vs External `ldpc.BpLsdDecoder` (v2.4.1, LSD-0) & Same-Budget Decimation Ablation (`p = 0.0020`)
+
+| Target Code & Mode (`p = 0.0020`) | Decoder (`64` max SIMD iters vs `BpLsdDecoder iter=30`) | Fails / Shots | $\varepsilon_L$ `[95% CI]` | LSD/OSD % | 1-Thread `p50 / p95 / p99` (µs) |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **`IBM Gross [[144,12,12]]` Full `R=12`** | External `ldpc.BpLsdDecoder` (LSD-0) | `4 / 10,000` | `2.78e-6` `[1.08e-6, 7.14e-6]` | `14.73%` | `8,645 / 59,919 / 67,534` |
+| **`IBM Gross [[144,12,12]]` Full `R=12`** | Ablation: AVX2 4-Wave Relay-BP (`0` Decim) | `13 / 20,000` | `4.52e-6` `[2.64e-6, 7.73e-6]` | **`0.00%`** | **`780 / 1,196 / 3,531`** (**`19.1×` faster `p99`**) |
+| **`IBM Gross [[144,12,12]]` Full `R=12`** | AVX2 2-Wave + 2-Level Guided Decimation | `15 / 20,000` | `5.21e-6` `[3.16e-6, 8.60e-6]` | **`0.00%`** | `922 / 1,471 / 3,947` (**`17.1×` faster `p99`**) |
+| **`4D-Koszul [[144,12,8]]` Stream `W=2`** | External `ldpc.BpLsdDecoder` (LSD-0) | `26 / 5,000` | `5.43e-5` `[3.71e-5, 7.96e-5]` | `51.69%` | `35,130 / 45,077 / 50,803` |
+| **`4D-Koszul [[144,12,8]]` Stream `W=2`** | Ablation: AVX2 4-Wave Relay-BP (`0` Decim) | `98 / 20,000` | `5.12e-5` `[4.20e-5, 6.23e-5]` | **`0.00%`** | `315 / 1,036 / 3,376` |
+| **`4D-Koszul [[144,12,8]]` Stream `W=2`** | **AVX2 2-Wave + 2-Level Guided Decimation** | **`94 / 20,000`** | **`4.91e-5`** `[4.01e-5, 6.00e-5]` | **`0.00%`** | **`342 / 1,126 / 3,246`** (**`15.7×` faster `p99`, `103×` `p50`**) |
+| **`MS [[96,6,8]]` Stream `W=2`** | External `ldpc.BpLsdDecoder` (LSD-0) | `4 / 5,000` | `1.67e-5` `[6.48e-6, 4.29e-5]` | `26.29%` | `748 / 9,903 / 11,322` |
+| **`MS [[96,6,8]]` Stream `W=2`** | AVX2 2-Wave + 2-Level Guided Decimation | `25 / 20,000` | `2.61e-5` `[1.77e-5, 3.85e-5]` | **`0.00%`** | **`76 / 136 / 363`** (**`31.2×` faster `p99`**) |
+
+### 2. Bit-Exact Fixed-Point `INT6` (`[-31, +31]`, Zero `FP32`, Shift-Add Only, `20,000` Shots)
+
+Every wire message (`q_v2c`, `r_c2v`, `prior`) is strictly saturated 6-bit signed integer `[-31, +31]`, $\alpha = a/8$ (`(mag * a + 4) >> 3`), and $\gamma = g/16$ (`4`-bit signed). Estimated FPGA latency assumes a pipelined 4-cycle/iteration flooding/colored schedule at `250 MHz` (`16 ns/iter`):
+
+| Target (`20,000` shots each) | `INT6` Fails / 20k | `INT6` $\varepsilon_L$ (vs `FP32` AVX2) | `INT6` Conv | `INT6` Iters `mean / p50 / p95 / p99` | Est. 250 MHz FPGA `mean / p99` |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`MS [[96,6,8]]` `W=2`, `p=0.0010`** | **`0 / 20,000`** | **`< 4.00e-6`** (`FP32: <1.60e-6`) | `100.00%` | **`2.8 / 3.0 / 4.0 / 6.0`** | **`~45 ns / ~96 ns`** |
+| **`MS [[96,6,8]]` `W=2`, `p=0.0020`** | `21 / 20,000` | **`2.19e-5`** (`FP32: 3.09e-5`) | `99.93%` | **`4.1 / 3.0 / 6.0 / 24.0`** | **`~66 ns / ~384 ns`** |
+| **`4D-Koszul [[144,12,8]]` `W=2`, `p=0.0010`** | **`1 / 20,000`** | **`5.21e-7`** (`FP32: 2.08e-7`) | `99.97%` | **`4.0 / 3.0 / 6.0 / 23.0`** | **`~64 ns / ~368 ns`** |
+| **`4D-Koszul [[144,12,8]]` `W=2`, `p=0.0020`** | `111 / 20,000` | `5.80e-5` (`FP32: 4.74e-5`) | `98.70%` | `7.6 / 5.0 / 26.0 / 64.0` | **`~122 ns` mean** (`~1.02 µs` p99) |
+| **`IBM Gross [[144,12,12]]` `R=12`, `p=0.0020`** | **`14 / 20,000`** | **`4.86e-6`** (`FP32: 4.72e-6`) | `99.89%` | **`5.4 / 5.0 / 8.0 / 15.0`** | **`~86 ns / ~240 ns`** |
+
+### 3. Superconducting `SI1000` Noise Model (`2Q=p`, `1Q/idle=p/10`, `meas/reset/res-idle=2p`, `20,000` Shots)
+
+Under realistic superconducting `SI1000`, idle decoherence during CNOT ticks drops to `p/10` while readout/reset errors rise to `2p`, amplifying the advantage of two-sided 4D metachecks:
+
+| Code & Mode (`SI1000`, all `0.00%` OSD AVX2) | `p = 0.0015` Fails / 20k | `p = 0.0015` $\varepsilon_L$ | `p = 0.0020` Fails / 20k | `p = 0.0020` $\varepsilon_L$ `[95% CI]` |
+| :--- | :---: | :---: | :---: | :---: |
+| **`4D-Koszul [[180,12,<=10]]` (D12, `Stream W=3`)** | **`0 / 20,000`** | **`< 2.00e-6`** | **`4 / 20,000`** | **`2.08e-6`** `[8.10e-7, 5.36e-6]` (**`6.7×` below Gross `R=12`**) |
+| **`4D-Koszul [[144,12,8]]` (D12, `Stream W=3`)** | **`1 / 20,000`** | **`5.21e-7`** | **`12 / 20,000`** | **`6.25e-6`** `[3.58e-6, 1.09e-5]` (**`2.2×` below Gross `R=12`**) |
+| **`4D-Koszul [[144,12,8]]` (D12, `Stream W=2`)** | **`1 / 20,000`** | **`5.21e-7`** (**`71×` below Gross `W=2`**) | `41 / 20,000` | **`2.14e-5`** `[1.58e-5, 2.90e-5]` (**`2.3×` below MS `W=2`**) |
+| `MS [[96,6,8]]` (D8, `Stream W=2`) | `11 / 20,000` | `1.15e-5` | `48 / 20,000` | `5.01e-5` `[3.78e-5, 6.64e-5]` |
+| `IBM Gross [[144,12,12]]` (D7, `Full R=12`) | `4 / 20,000` | `1.39e-6` | `40 / 20,000` | `1.39e-5` `[1.02e-5, 1.89e-5]` |
+| `IBM Gross [[144,12,12]]` (D7, `Stream W=2`) | `106 / 20,000` | `3.69e-5` | `511 / 20,000` | `1.80e-4` `[1.65e-4, 1.96e-4]` |
 
 ---
 

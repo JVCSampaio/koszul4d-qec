@@ -85,9 +85,17 @@ def _emit_interleaved_stim(
     rounds: int,
     p: float,
     basis: str = "X",
+    noise_model: str = "uniform",
 ) -> str:
-    """Emit a uniform gate-level depolarizing Stim memory circuit from verified interleaved CNOT ticks."""
+    """Emit a Stim memory circuit under 'uniform' depolarizing or 'si1000' superconducting noise."""
     assert basis in ("X", "Z")
+    assert noise_model in ("uniform", "si1000")
+    p_2q = p
+    p_idle_cnot = p * 0.1 if noise_model == "si1000" else p
+    p_meas = min(p * 2.0, 0.49) if noise_model == "si1000" else p
+    p_reset = min(p * 2.0, 0.49) if noise_model == "si1000" else p
+    p_resonator_idle = min(p * 2.0, 0.49) if noise_model == "si1000" else p
+
     n = Hx.shape[1]
     mX, mZ = Hx.shape[0], Hz.shape[0]
     depth = len(tick_cx)
@@ -103,15 +111,15 @@ def _emit_interleaved_stim(
     Hz_i = independent_rows(Hz)
     L_obs = extract_logical_basis(Hx_i, Hz) if basis == "X" else extract_logical_basis(Hz_i, Hx)
 
-    lines = [f"# {header} | n={n}, k={len(L_obs)}, depth={depth}, R={rounds}, p={p}, basis={basis}"]
+    lines = [f"# {header} | n={n}, k={len(L_obs)}, depth={depth}, R={rounds}, p={p}, model={noise_model}, basis={basis}"]
     if basis == "X":
         lines.append(f"RX {all_d}")
         if p > 0:
-            lines.append(f"Z_ERROR({p}) {all_d}")
+            lines.append(f"Z_ERROR({p_reset}) {all_d}")
     else:
         lines.append(f"R {all_d}")
         if p > 0:
-            lines.append(f"X_ERROR({p}) {all_d}")
+            lines.append(f"X_ERROR({p_reset}) {all_d}")
     lines.append("TICK")
 
     total_recs = 0
@@ -122,25 +130,25 @@ def _emit_interleaved_stim(
         lines.append(f"RX {all_xa}")
         lines.append(f"R {all_za}")
         if p > 0:
-            lines.append(f"Z_ERROR({p}) {all_xa}")
-            lines.append(f"X_ERROR({p}) {all_za}")
-            lines.append(f"DEPOLARIZE1({p}) {all_d}")
+            lines.append(f"Z_ERROR({p_reset}) {all_xa}")
+            lines.append(f"X_ERROR({p_reset}) {all_za}")
+            lines.append(f"DEPOLARIZE1({p_resonator_idle}) {all_d}")
         lines.append("TICK")
 
         for t in range(depth):
             cx_str = " ".join(map(str, tick_cx[t]))
             lines.append(f"CX {cx_str}")
             if p > 0:
-                lines.append(f"DEPOLARIZE2({p}) {cx_str}")
+                lines.append(f"DEPOLARIZE2({p_2q}) {cx_str}")
                 idle = [q for q in all_q if q not in tick_busy[t]]
                 if idle:
-                    lines.append(f"DEPOLARIZE1({p}) " + " ".join(map(str, idle)))
+                    lines.append(f"DEPOLARIZE1({p_idle_cnot}) " + " ".join(map(str, idle)))
             lines.append("TICK")
 
         if p > 0:
-            lines.append(f"Z_ERROR({p}) {all_xa}")
-            lines.append(f"X_ERROR({p}) {all_za}")
-            lines.append(f"DEPOLARIZE1({p}) {all_d}")
+            lines.append(f"Z_ERROR({p_meas}) {all_xa}")
+            lines.append(f"X_ERROR({p_meas}) {all_za}")
+            lines.append(f"DEPOLARIZE1({p_resonator_idle}) {all_d}")
         lines.append(f"MX {all_xa}")
         x_rec_pos.append(list(range(total_recs, total_recs + mX)))
         total_recs += mX
@@ -167,7 +175,7 @@ def _emit_interleaved_stim(
         lines.append("TICK")
 
     if p > 0:
-        lines.append(f"{'Z_ERROR' if basis == 'X' else 'X_ERROR'}({p}) {all_d}")
+        lines.append(f"{'Z_ERROR' if basis == 'X' else 'X_ERROR'}({p_meas}) {all_d}")
     lines.append(f"{'MX' if basis == 'X' else 'M'} {all_d}")
     data_rec = list(range(total_recs, total_recs + n))
     total_recs += n
@@ -186,7 +194,9 @@ def _emit_interleaved_stim(
     return "\n".join(lines) + "\n"
 
 
-def build_depth12_koszul_stim(code: Koszul4DCode, rounds: int, p: float, basis: str = "X") -> str:
+def build_depth12_koszul_stim(
+    code: Koszul4DCode, rounds: int, p: float, basis: str = "X", noise_model: str = "uniform"
+) -> str:
     """Build exact Depth-12 Interleaved Stim circuit for any w = (3, 3, 2, 2) 4D Koszul code."""
     assert [len(pe) for pe in code.polys] == [3, 3, 2, 2], "T12 applies to w=(3,3,2,2) Koszul codes!"
     N, l, m = code.N, code.l, code.m
@@ -225,10 +235,14 @@ def build_depth12_koszul_stim(code: Koszul4DCode, rounds: int, p: float, basis: 
                 tick_busy[t].add(dq)
     for t in range(depth):
         assert len(tick_cx[t]) == len(set(tick_cx[t])), f"Depth-12 tick {t} conflict!"
-    return _emit_interleaved_stim(f"{code.name} DEPTH-12 INTERLEAVED", code.Hx, code.Hz, tick_cx, tick_busy, rounds, p, basis)
+    return _emit_interleaved_stim(
+        f"{code.name} DEPTH-12 INTERLEAVED", code.Hx, code.Hz, tick_cx, tick_busy, rounds, p, basis, noise_model
+    )
 
 
-def build_depth8_cubical_stim(code: Cubical4DCode, rounds: int, p: float, basis: str = "X") -> str:
+def build_depth8_cubical_stim(
+    code: Cubical4DCode, rounds: int, p: float, basis: str = "X", noise_model: str = "uniform"
+) -> str:
     """Build exact Depth-8 Interleaved Anti-Hook Stim circuit (0 data idle ticks) for 4D weight-6 cubical codes."""
     N, n, mX = code.N, code.n, 4 * code.N
     x_anc = list(range(n, n + mX))
@@ -257,10 +271,14 @@ def build_depth8_cubical_stim(code: Cubical4DCode, rounds: int, p: float, basis:
                 tick_busy[t].add(dq)
     for t in range(8):
         assert len(tick_cx[t]) == len(set(tick_cx[t])) == 2 * n, f"Depth-8 tick {t} conflict!"
-    return _emit_interleaved_stim(f"{code.name} DEPTH-8 INTERLEAVED", code.Hx, code.Hz, tick_cx, tick_busy, rounds, p, basis)
+    return _emit_interleaved_stim(
+        f"{code.name} DEPTH-8 INTERLEAVED", code.Hx, code.Hz, tick_cx, tick_busy, rounds, p, basis, noise_model
+    )
 
 
-def build_depth7_bb_stim(code: BivariateBicycleCode, rounds: int, p: float, basis: str = "X") -> str:
+def build_depth7_bb_stim(
+    code: BivariateBicycleCode, rounds: int, p: float, basis: str = "X", noise_model: str = "uniform"
+) -> str:
     """
     Build the exact Bravyi et al. (Nature 2024) Depth-7 Interleaved Stim circuit for any
     Bivariate Bicycle code (IBM Gross [[144, 12, 12]] and IBM BB [[72, 12, 6]]):
@@ -319,7 +337,9 @@ def build_depth7_bb_stim(code: BivariateBicycleCode, rounds: int, p: float, basi
 
     for t in range(7):
         assert len(tick_cx[t]) == len(set(tick_cx[t])), f"BB Depth-7 tick {t} conflict!"
-    return _emit_interleaved_stim(f"{code.name} DEPTH-7 INTERLEAVED (BRAVYI24)", code.Hx, code.Hz, tick_cx, tick_busy, rounds, p, basis)
+    return _emit_interleaved_stim(
+        f"{code.name} DEPTH-7 INTERLEAVED (BRAVYI24)", code.Hx, code.Hz, tick_cx, tick_busy, rounds, p, basis, noise_model
+    )
 
 
 def extract_sector_dem_with_rounds(dem: stim.DetectorErrorModel, sector_axis: int = 0):

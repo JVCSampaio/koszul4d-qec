@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "koszul4d-qec"
-version = "0.2.0"
+version = "0.3.0"
 description = "High-rate 4D Multivariate Koszul single-shot qLDPC codes, interleaved anti-hook Stim circuits, exact 128-bit distance certification, and streaming Zero-OSD Relay-BP decoding."
 readme = "README.md"
 license = {text = "Apache-2.0"}

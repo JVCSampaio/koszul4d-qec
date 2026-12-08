@@ -35,6 +35,7 @@ from .codes import (
     rank_mod2,
 )
 from .decoder import (
+    QuantFixedRelayDecimDecoder,
     RelayBpOsdDecoder,
     Simd8RelayDecimDecoder,
     certify_exact_distance_128,
@@ -47,7 +48,7 @@ from .decoder import (
     wilson_ci,
 )
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "__version__",
@@ -80,6 +81,7 @@ __all__ = [
     "extract_sector_dem_with_rounds",
     "RelayBpOsdDecoder",
     "Simd8RelayDecimDecoder",
+    "QuantFixedRelayDecimDecoder",
     "has_avx2_simd",
     "certify_exact_distance_128",
     "wilson_ci",

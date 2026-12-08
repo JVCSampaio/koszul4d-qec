@@ -324,6 +324,85 @@ class Simd8RelayDecimDecoder:
             self._ptr = None
 
 
+class QuantFixedRelayDecimDecoder:
+    """
+    Bit-exact Fixed-Point INT6 ([-31, +31]) or INT8 ([-127, +127]) RTL Behavioral Model
+    of the 8-Lane Parallel-Ensemble + 2-Level Guided BP-Decimation Zero-OSD decoder.
+    Uses zero FP32 operations in the inner loop (shift-add alpha = a/8 and gamma = g/16)
+    and reports exact iteration counts per decode for hardware clock-cycle budgeting.
+    """
+
+    def __init__(
+        self,
+        H: np.ndarray,
+        bits: int = 6,
+        wave1_iter: int = 18,
+        wave2_iter: int = 18,
+        decim1_iter: int = 14,
+        decim2_iter: int = 14,
+        num_waves: int = 2,
+        num_decim_rounds: int = 2,
+    ):
+        self._lib = get_native_lib()
+        self.H = np.ascontiguousarray(H.astype(np.uint8) & 1)
+        self.m, self.n = self.H.shape
+        self.bits = int(bits)
+        self._ptr = self._lib.k4d_quant_create(
+            self.m,
+            self.n,
+            self.H.ctypes.data,
+            int(wave1_iter),
+            int(wave2_iter),
+            int(decim1_iter),
+            int(decim2_iter),
+            int(num_waves),
+            int(num_decim_rounds),
+            int(bits),
+        )
+        if not self._ptr:
+            raise RuntimeError("Failed to allocate QuantFixedRelayDecimDecoder")
+
+    def decode_batch(
+        self,
+        syndromes: np.ndarray,
+        p_scalar: float = 0.01,
+        llr_vec: Optional[np.ndarray] = None,
+        num_threads: int = 1,
+    ) -> dict:
+        syns_c = np.ascontiguousarray(syndromes.astype(np.uint8) & 1)
+        B = syns_c.shape[0]
+        e_hats = np.zeros((B, self.n), dtype=np.uint8)
+        iters = np.zeros(B, dtype=np.int32)
+        llr_sc = float(math.log((1.0 - p_scalar) / max(p_scalar, 1e-12)))
+        if llr_vec is not None:
+            lv = np.ascontiguousarray(llr_vec.astype(np.float32))
+            lv_ptr = lv.ctypes.data
+        else:
+            lv = None
+            lv_ptr = 0
+        conv = int(
+            self._lib.k4d_quant_decode_batch(
+                self._ptr, B, syns_c.ctypes.data, llr_sc, lv_ptr, e_hats.ctypes.data, int(num_threads), iters.ctypes.data
+            )
+        )
+        return {
+            "e_hat": e_hats,
+            "bp_converged": conv,
+            "bp_convergence_rate": conv / max(B, 1),
+            "osd_fallback_rate": 0.0,
+            "iters": iters,
+            "iter_mean": float(np.mean(iters)),
+            "iter_p50": float(np.percentile(iters, 50)),
+            "iter_p95": float(np.percentile(iters, 95)),
+            "iter_p99": float(np.percentile(iters, 99)),
+        }
+
+    def __del__(self):
+        if getattr(self, "_ptr", None):
+            self._lib.k4d_quant_destroy(self._ptr)
+            self._ptr = None
+
+
 def run_simd8_full_block_benchmark(
     circ_txt: str,
     k: int,

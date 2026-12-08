@@ -660,8 +660,8 @@ struct F32x8 {
     __m256 v;
     static inline F32x8 set1(float x) { return {_mm256_set1_ps(x)}; }
     static inline F32x8 zero() { return {_mm256_setzero_ps()}; }
-    static inline F32x8 load(const float* p) { return {_mm256_load_ps(p)}; }
-    inline void store(float* p) const { _mm256_store_ps(p, v); }
+    static inline F32x8 load(const float* p) { return {_mm256_loadu_ps(p)}; }
+    inline void store(float* p) const { _mm256_storeu_ps(p, v); }
     inline F32x8 operator+(F32x8 o) const { return {_mm256_add_ps(v, o.v)}; }
     inline F32x8 operator-(F32x8 o) const { return {_mm256_sub_ps(v, o.v)}; }
     inline F32x8 operator*(F32x8 o) const { return {_mm256_mul_ps(v, o.v)}; }
@@ -789,7 +789,7 @@ struct Simd8Graph {
 
     std::vector<int> c_off, c_var, chk_deg;
     AlignedF32x8 gam_w0, gam_w1, gam_d1, gam_d2;
-    F32x8 alpha_w0, alpha_w1, alpha_d1, alpha_d2;
+    float alpha_w0[8], alpha_w1[8], alpha_d1[8], alpha_d2[8];
 
     Simd8Graph(int num_checks, int num_vars, const uint8_t* H_rm,
                int w1_it, int w2_it, int d1_it, int d2_it, int nw, int nd)
@@ -812,13 +812,13 @@ struct Simd8Graph {
         }
         c_off[m] = nnz;
 
-        alignas(32) float a0[8] = {0.625f, 0.58f, 0.625f, 0.66f, 0.70f, 0.75f, 0.60f, 0.68f};
-        alignas(32) float a1[8] = {0.65f,  0.55f, 0.625f, 0.72f, 0.78f, 0.82f, 0.60f, 0.68f};
-        alignas(32) float ad[8] = {0.625f, 0.625f, 0.625f, 0.625f, 0.625f, 0.625f, 0.625f, 0.625f};
-        alpha_w0 = F32x8::load(a0);
-        alpha_w1 = F32x8::load(a1);
-        alpha_d1 = F32x8::load(ad);
-        alpha_d2 = F32x8::load(ad);
+        const float a0[8] = {0.625f, 0.58f, 0.625f, 0.66f, 0.70f, 0.75f, 0.60f, 0.68f};
+        const float a1[8] = {0.65f,  0.55f, 0.625f, 0.72f, 0.78f, 0.82f, 0.60f, 0.68f};
+        const float ad[8] = {0.625f, 0.625f, 0.625f, 0.625f, 0.625f, 0.625f, 0.625f, 0.625f};
+        std::memcpy(alpha_w0, a0, sizeof(a0));
+        std::memcpy(alpha_w1, a1, sizeof(a1));
+        std::memcpy(alpha_d1, ad, sizeof(ad));
+        std::memcpy(alpha_d2, ad, sizeof(ad));
 
         std::mt19937 rng(0x41565832u);
         std::uniform_real_distribution<float> d_wide(-0.24f, 0.66f);
@@ -1020,13 +1020,13 @@ struct Simd8Worker {
 
         float best_cost = 1e30f;
         int best_unsat = g.m + 1, best_lane = 0;
-        if (run_wave(syn, llr_vec, llr_scalar, g.gam_w0, g.alpha_w0, g.wave1_it, 2,
+        if (run_wave(syn, llr_vec, llr_scalar, g.gam_w0, F32x8::load(g.alpha_w0), g.wave1_it, 2,
                      best_cost, best_unsat, best_lane, nullptr, -1)) {
             std::memcpy(e_hat, best_e.data(), size_t(g.n));
             return 1;
         }
         if (g.n_waves >= 2) {
-            if (run_wave(syn, llr_vec, llr_scalar, g.gam_w1, g.alpha_w1, g.wave2_it, 2,
+            if (run_wave(syn, llr_vec, llr_scalar, g.gam_w1, F32x8::load(g.alpha_w1), g.wave2_it, 2,
                          best_cost, best_unsat, best_lane, nullptr, -1)) {
                 std::memcpy(e_hat, best_e.data(), size_t(g.n));
                 return 1;
@@ -1036,7 +1036,7 @@ struct Simd8Worker {
             int pins1[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
             select_decimation_vars(syn, min_syn_e.data(), best_unconv_post.data(), -1, pins1);
             int d1_unsat = g.m + 1, d1_lane = 0;
-            if (run_wave(syn, llr_vec, llr_scalar, g.gam_d1, g.alpha_d1, g.decim1_it, 1,
+            if (run_wave(syn, llr_vec, llr_scalar, g.gam_d1, F32x8::load(g.alpha_d1), g.decim1_it, 1,
                          best_cost, d1_unsat, d1_lane, pins1, -1)) {
                 std::memcpy(e_hat, best_e.data(), size_t(g.n));
                 return 1;
@@ -1046,7 +1046,7 @@ struct Simd8Worker {
                 int pins2[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
                 select_decimation_vars(syn, min_syn_e.data(), best_unconv_post.data(), v_root, pins2);
                 int d2_unsat = g.m + 1, d2_lane = 0;
-                if (run_wave(syn, llr_vec, llr_scalar, g.gam_d2, g.alpha_d2, g.decim2_it, 1,
+                if (run_wave(syn, llr_vec, llr_scalar, g.gam_d2, F32x8::load(g.alpha_d2), g.decim2_it, 1,
                              best_cost, d2_unsat, d2_lane, pins2, v_root)) {
                     std::memcpy(e_hat, best_e.data(), size_t(g.n));
                     return 1;

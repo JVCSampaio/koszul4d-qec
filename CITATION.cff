@@ -6,8 +6,8 @@ authors:
   - family-names: "Sampaio"
     given-names: "Joao Vitor"
 license: Apache-2.0
-version: "0.3.0"
-date-released: "2026-12-07"
+version: "0.3.1"
+date-released: "2026-12-09"
 keywords:
   - quantum error correction
   - qLDPC

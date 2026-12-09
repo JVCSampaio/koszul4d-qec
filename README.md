@@ -5,7 +5,7 @@
 [![CI](https://github.com/JVCSampaio/koszul4d-qec/actions/workflows/ci.yml/badge.svg)](https://github.com/JVCSampaio/koszul4d-qec/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-`koszul4d-qec` (**v0.3.0**) combines two interlocking contributions audited up to **50,000 shots per point** on live Stim 1.16 (under both uniform depolarizing and superconducting **SI1000** noise, benchmarked against external **`ldpc.BpLsdDecoder` v2.4.1** and validated in **bit-exact `INT6` fixed-point**):
+`koszul4d-qec` (**v0.3.1**) combines two interlocking contributions audited up to **50,000 shots per point** on live Stim 1.16 (under both uniform depolarizing and superconducting **SI1000** noise, benchmarked against external **`ldpc.BpLsdDecoder` v2.4.1** and validated in **bit-exact `INT6` fixed-point**):
 1. **A 4-Cycle-Free 4D Multivariate Koszul Single-Shot Code Family (`k = 12`):** `[[126, 12, 7]]` ($\mathbb{Z}_{21}$, exact $d=7$), `[[144, 12, 8]]` ($\mathbb{Z}_{24}$, exact $d=8$), `[[180, 12, d <= 10]]` ($\mathbb{Z}_{30}$, $d \in [8, 10]$), and `[[216, 12, d <= 12]]` ($\mathbb{Z}_{36}$, $d \in [8, 12]$) — shattering the $k = 6$ ceiling of weight-2 4D Abelian lattices with **zero 4-cycles**, check weights $w \in \{7, 8\}$ (avg `7.50`), exact two-sided metachecks ($M_X H_X = 0, M_Z H_Z = 0$), **Depth-12 Interleaved** Stim circuits (100% deterministic in X & Z), and **Depth-1 Hodge-duality Fold-CZ** of full logical symplectic rank `12 / 12`.
 2. **A Portable AVX2 / SIMD 8-Lane Parallel-Ensemble + 2-Level Guided BP-Decimation Zero-OSD Engine (`0.00%` OSD)** — executing 8 diverse disordered-memory Relay-BP decoders simultaneously inside `__m256` registers with branchless check-node updates, buffer-column merging, and 2-level parallel variable-pinning decimation — delivering an **`8×–12×` single-thread `p99` tail-latency collapse** and **`3×–21×` lower streaming error rates** across **every** tested code (including IBM Gross and Microsoft 4D-Hadamard).
 
@@ -32,7 +32,7 @@ Every baseline runs its full state-of-the-art interleaved circuit: **Depth-7 Int
 - At `p = 0.0020` (`50,000` shots): **`4D-Koszul [[216, 12, 12]]` `W = 2`** (`2.90e-5`) edges out `MS [[96, 6, 8]]` `W = 2` (`3.09e-5`) with `2×` `k`, and in `W = 3` Zero-OSD reaches **`3.54e-6` (`8.7×` lower than MS `W = 2`)**; meanwhile `MS [[96, 6, 8]]` (Depth-8, weight-6) retains the lowest single-step CPU latency (`p50 = 95–123 µs`, `p99 = 195–372 µs`, `p99.9 = 579 µs` at `p = 0.0010` on our AVX2 engine).
 
 ### 3. Universal `8×–12×` `p99` Tail-Latency Collapse on Every Code (100% Zero-OSD)
-- **Even on IBM's own `IBM Gross [[144, 12, 12]]` (`Full R = 12`, `p = 0.0020`):** our AVX2 8-lane Parallel-Ensemble + Guided Decimation engine matches Hybrid+OSD accuracy (`34/50,000` = `4.72e-6` vs `32/50,000` = `4.45e-6`) while eliminating OSD completely (`1.33% → 0.00%`) and **cutting single-thread `p99` latency by `8.4×` (`20.80 ms → 2.48 ms`)** (`108.8 ms → 14.9 ms` at `p = 0.0030`)!
+- **Even on IBM's own `IBM Gross [[144, 12, 12]]` (`Full R = 12`, `p = 0.0020`):** our AVX2 8-lane Parallel-Ensemble + Guided Decimation engine yields logical error rates within overlapping 95% Wilson CIs of Hybrid+OSD (`34/50,000` = `4.72e-6` vs `32/50,000` = `4.45e-6`; no statistically significant difference detected at $N = 50{,}000$) while eliminating OSD completely (`1.33% → 0.00%`) and **cutting measured single-thread CPU `p99` latency by `8.4×` (`20.80 ms → 2.48 ms`)** (`108.8 ms → 14.9 ms` at `p = 0.0030`)!
 - On `4D-Koszul [[144, 12, 8]] W = 2` (`p = 0.0020`): **`p99` drops `10.0×` (`30.86 ms → 3.08 ms`)** while error rate drops `3.6×` (`1.70e-4 → 4.74e-5`).
 - On `MS [[96, 6, 8]] W = 2` (`p = 0.0020`): **`p99` drops `8.0×` (`2.99 ms → 0.37 ms`)** while error rate drops `3.6×` (`1.12e-4 → 3.09e-5`).
 
@@ -121,7 +121,7 @@ Full audited JSON is stored in [`docs/v03_reviewer_audit.json`](docs/v03_reviewe
 
 ### 2. Bit-Exact Fixed-Point `INT6` (`[-31, +31]`, Zero `FP32`, Shift-Add Only, `20,000` Shots)
 
-Every wire message (`q_v2c`, `r_c2v`, `prior`) is strictly saturated 6-bit signed integer `[-31, +31]`, $\alpha = a/8$ (`(mag * a + 4) >> 3`), and $\gamma = g/16$ (`4`-bit signed). Estimated FPGA latency assumes a pipelined 4-cycle/iteration flooding/colored schedule at `250 MHz` (`16 ns/iter`):
+Every wire message (`q_v2c`, `r_c2v`, `prior`) is strictly saturated 6-bit signed integer `[-31, +31]`, $\alpha = a/8$ (`(mag * a + 4) >> 3`), and $\gamma = g/16$ (`4`-bit signed). The rightmost column reports **idealized cycle-count projections** assuming a pipelined 4-cycle/iteration schedule at `250 MHz` (`16 ns/iter`); physical FPGA synthesis, place-and-route, and post-route $F_{\max}$ measurement remain future work:
 
 | Target (`20,000` shots each) | `INT6` Fails / 20k | `INT6` $\varepsilon_L$ (vs `FP32` AVX2) | `INT6` Conv | `INT6` Iters `mean / p50 / p95 / p99` | Est. 250 MHz FPGA `mean / p99` |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -177,10 +177,11 @@ python scripts/generate_plots.py
 
 ## Prior Art & References
 
-1. **Microsoft Quantum 4D Single-Shot Codes:** D. Aasen, M. B. Hastings, V. Kliuchnikov, K. M. Svore et al., *arXiv:2506.15130* (2025) — 4D Hadamard lattice `[[96, 6, 8]]` with weight-6 checks, depth-8 syndrome extraction, single-shot error correction, and fold-transversal Clifford gates.
-2. **4D Abelian Multi-Cycle Codes:** H.-K. Lin, X. Lim, A. A. Kovalev, and L. P. Pryadko, *"Abelian multi-cycle codes for single-shot error correction"* — 4D quotient single-shot family (`[[42,6,4]]`, `[[66,6,6]]`, `[[96,6,8]]`).
+1. **Microsoft Quantum 4D Single-Shot Codes:** D. Aasen, M. B. Hastings, V. Kliuchnikov, K. M. Svore et al., *"A Topologically Fault-Tolerant Quantum Computer with Four Dimensional Geometric Codes"*, *arXiv:2506.15130* (2025) — 4D Hadamard lattice `[[96, 6, 8]]` with weight-6 checks, depth-8 syndrome extraction, single-shot error correction, and fold-transversal Clifford gates.
+2. **4D Abelian Multi-Cycle Codes:** H.-K. Lin, P. K. Lim, A. A. Kovalev, and L. P. Pryadko, *"Abelian multi-cycle codes for single-shot error correction"*, *arXiv:2506.16910* (2025) — 4D quotient single-shot family (`[[42,6,4]]`, `[[66,6,6]]`, `[[96,6,8]]`).
 3. **IBM Bivariate Bicycle Codes:** S. Bravyi, A. W. Cross, J. M. Gambetta, D. Maslov, P. Rall, and T. J. Yoder, *"High-threshold and low-overhead fault-tolerant quantum memory"*, *Nature* **627**, 778–782 (2024) — `IBM Gross [[144, 12, 12]]`, `IBM BB [[72, 12, 6]]`, and Depth-7 interleaved syndrome extraction.
-4. **Disordered-Memory Relay-BP:** T. Müller, T. J. Yoder, S. Bravyi et al., *"Relay-BP for qLDPC codes"* (2025) — disordered negative memory strength $\gamma_v \in [-0.24, +0.66]$ enabling OSD-free belief propagation.
+4. **Disordered-Memory Relay-BP:** T. Müller, T. Alexander, M. E. Beverland, M. Bühler, B. R. Johnson, T. Maurer, and D. Vandeth, *"Improved belief propagation is sufficient for real-time decoding of quantum memory"*, *arXiv:2506.01779* (2025) — disordered negative memory strength $\gamma_v \in [-0.24, +0.66]$ enabling OSD-free belief propagation.
+5. **Localized Statistics Decoding (LSD):** T. Hillmann, L. Berent, A. O. Quintavalle, J. Eisert, R. Wille, and J. Roffe, *"Localized statistics decoding for quantum low-density parity-check codes"*, *arXiv:2406.18655* (2024) — parallel cluster-based qLDPC decoder implemented in `ldpc.BpLsdDecoder`.
 
 ---
 

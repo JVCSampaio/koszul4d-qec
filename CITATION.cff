@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-title: "koszul4d-qec: 4D Multivariate Koszul Single-Shot qLDPC Codes & Streaming Zero-OSD Relay-BP"
+title: "koszul4d-qec: 4D Koszul qLDPC Codes & Streaming Zero-OSD Relay-BP"
 message: "If you use this software or its exact code constructions in academic work, please cite it as below."
 type: software
 authors:
@@ -11,7 +11,7 @@ date-released: "2026-12-09"
 keywords:
   - quantum error correction
   - qLDPC
-  - single-shot decoding
+  - short-window decoding
   - Koszul complex
   - Relay-BP
   - Stim

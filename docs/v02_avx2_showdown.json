@@ -285,7 +285,7 @@
       ]
     },
     "koszul180_w2_avx2": {
-      "label": "4D-Koszul [[180,12,10]] (D12, Stream W=2 AVX2 Zero-OSD)",
+      "label": "4D-Koszul [[180,12,d]], d in [8,10] (D12, Stream W=2 AVX2 Zero-OSD)",
       "n": 180,
       "k": 12,
       "R": 8,
@@ -439,7 +439,7 @@
       ]
     },
     "koszul180_w3_avx2": {
-      "label": "4D-Koszul [[180,12,10]] (D12, Stream W=3 AVX2 Zero-OSD)",
+      "label": "4D-Koszul [[180,12,d]], d in [8,10] (D12, Stream W=3 AVX2 Zero-OSD)",
       "n": 180,
       "k": 12,
       "R": 8,
@@ -557,7 +557,7 @@
       ]
     },
     "koszul180_full_avx2": {
-      "label": "4D-Koszul [[180,12,10]] (D12, Full R=8 AVX2 Zero-OSD)",
+      "label": "4D-Koszul [[180,12,d]], d in [8,10] (D12, Full R=8 AVX2 Zero-OSD)",
       "n": 180,
       "k": 12,
       "R": 8,
@@ -627,7 +627,7 @@
       ]
     },
     "koszul216_w2_avx2": {
-      "label": "4D-Koszul [[216,12,12]] (D12, Stream W=2 AVX2 Zero-OSD)",
+      "label": "4D-Koszul [[216,12,d]], d in [8,12] (D12, Stream W=2 AVX2 Zero-OSD)",
       "n": 216,
       "k": 12,
       "R": 8,
@@ -781,7 +781,7 @@
       ]
     },
     "koszul216_w3_avx2": {
-      "label": "4D-Koszul [[216,12,12]] (D12, Stream W=3 AVX2 Zero-OSD)",
+      "label": "4D-Koszul [[216,12,d]], d in [8,12] (D12, Stream W=3 AVX2 Zero-OSD)",
       "n": 216,
       "k": 12,
       "R": 8,
@@ -899,7 +899,7 @@
       ]
     },
     "koszul216_full_avx2": {
-      "label": "4D-Koszul [[216,12,12]] (D12, Full R=8 AVX2 Zero-OSD)",
+      "label": "4D-Koszul [[216,12,d]], d in [8,12] (D12, Full R=8 AVX2 Zero-OSD)",
       "n": 216,
       "k": 12,
       "R": 8,

@@ -2,8 +2,8 @@
 koszul4d-qec v0.2.0 HIGH-STATISTICS 50,000-SHOT SHOWDOWN (LIVE STIM 1.16)
 Benchmarking our complete SOTA-killer stack:
   - 4D-Koszul [[144, 12, 8]]  (Z_24, 4-cyc=0, D12, Fold-CZ 12/12)
-  - 4D-Koszul [[180, 12, 10]] (Z_30, 4-cyc=0, D12, Fold-CZ 12/12)
-  - 4D-Koszul [[216, 12, 12]] (Z_36, 4-cyc=0, D12, Fold-CZ 12/12)
+  - 4D-Koszul [[180, 12, d]], d in [8,10] (Z_30, 4-cyc=0, D12, Fold-CZ 12/12)
+  - 4D-Koszul [[216, 12, d]], d in [8,12] (Z_36, 4-cyc=0, D12, Fold-CZ 12/12)
   - MS 4D-Hadamard [[96, 6, 8]] (D8, 0 idle ticks)
   - IBM Gross [[144, 12, 12]]   (D7 Bravyi et al. Nature 2024)
 all powered by our AVX2 8-Lane Parallel-Ensemble + 2-Level Guided BP-Decimation
@@ -56,17 +56,17 @@ def main():
          lambda p: build_depth12_koszul_stim(c144, 8, p, "X"), "stream", 2, [0.0010, 0.0015, 0.0020, 0.0030]),
         ("koszul144_w3_avx2", "4D-Koszul [[144,12,8]] (D12, Stream W=3 AVX2 Zero-OSD)", 144, 12, 8,
          lambda p: build_depth12_koszul_stim(c144, 8, p, "X"), "stream", 3, [0.0015, 0.0020, 0.0030]),
-        ("koszul180_w2_avx2", "4D-Koszul [[180,12,10]] (D12, Stream W=2 AVX2 Zero-OSD)", 180, 12, 8,
+        ("koszul180_w2_avx2", "4D-Koszul [[180,12,d]], d in [8,10] (D12, Stream W=2 AVX2 Zero-OSD)", 180, 12, 8,
          lambda p: build_depth12_koszul_stim(c180, 8, p, "X"), "stream", 2, [0.0010, 0.0015, 0.0020, 0.0030]),
-        ("koszul180_w3_avx2", "4D-Koszul [[180,12,10]] (D12, Stream W=3 AVX2 Zero-OSD)", 180, 12, 8,
+        ("koszul180_w3_avx2", "4D-Koszul [[180,12,d]], d in [8,10] (D12, Stream W=3 AVX2 Zero-OSD)", 180, 12, 8,
          lambda p: build_depth12_koszul_stim(c180, 8, p, "X"), "stream", 3, [0.0015, 0.0020, 0.0030]),
-        ("koszul180_full_avx2", "4D-Koszul [[180,12,10]] (D12, Full R=8 AVX2 Zero-OSD)", 180, 12, 8,
+        ("koszul180_full_avx2", "4D-Koszul [[180,12,d]], d in [8,10] (D12, Full R=8 AVX2 Zero-OSD)", 180, 12, 8,
          lambda p: build_depth12_koszul_stim(c180, 8, p, "X"), "full", None, [0.0020, 0.0030]),
-        ("koszul216_w2_avx2", "4D-Koszul [[216,12,12]] (D12, Stream W=2 AVX2 Zero-OSD)", 216, 12, 8,
+        ("koszul216_w2_avx2", "4D-Koszul [[216,12,d]], d in [8,12] (D12, Stream W=2 AVX2 Zero-OSD)", 216, 12, 8,
          lambda p: build_depth12_koszul_stim(c216, 8, p, "X"), "stream", 2, [0.0010, 0.0015, 0.0020, 0.0030]),
-        ("koszul216_w3_avx2", "4D-Koszul [[216,12,12]] (D12, Stream W=3 AVX2 Zero-OSD)", 216, 12, 8,
+        ("koszul216_w3_avx2", "4D-Koszul [[216,12,d]], d in [8,12] (D12, Stream W=3 AVX2 Zero-OSD)", 216, 12, 8,
          lambda p: build_depth12_koszul_stim(c216, 8, p, "X"), "stream", 3, [0.0015, 0.0020, 0.0030]),
-        ("koszul216_full_avx2", "4D-Koszul [[216,12,12]] (D12, Full R=8 AVX2 Zero-OSD)", 216, 12, 8,
+        ("koszul216_full_avx2", "4D-Koszul [[216,12,d]], d in [8,12] (D12, Full R=8 AVX2 Zero-OSD)", 216, 12, 8,
          lambda p: build_depth12_koszul_stim(c216, 8, p, "X"), "full", None, [0.0020, 0.0030]),
         ("ms96_w2_avx2", "MS 4D-Hadamard [[96,6,8]] (D8, Stream W=2 AVX2 Zero-OSD)", 96, 6, 8,
          lambda p: build_depth8_cubical_stim(ms96, 8, p, "X"), "stream", 2, [0.0010, 0.0015, 0.0020, 0.0030]),

@@ -1,6 +1,6 @@
 """
 Exact algebraic constructors and GF(2) verification routines for:
-  1. 4D Multivariate Koszul single-shot qLDPC codes K(A_0, A_1, A_2, A_3) over Z_l x Z_m
+  1. 4D Multivariate Koszul qLDPC codes K(A_0, A_1, A_2, A_3) over Z_l x Z_m
      - 4D-Koszul [[144, 12, 8]] over Z_24      (4-cycles = 0, w_chk <= 8, avg 7.50)
      - 4D-Koszul [[126, 12, 7]] over Z_21      (4-cycles = 0, w_chk <= 8, avg 7.50)
      - 4D-Koszul [[90,  12, 8]] over Z_15      (w_chk <= 9, k d^2 / n = 8.53)
@@ -8,7 +8,7 @@ Exact algebraic constructors and GF(2) verification routines for:
   2. 4D Abelian Cubical Single-Shot Baselines (weight-6):
      - Microsoft Quantum / Lin-Pryadko 4D Hadamard Lattice [[96, 6, 8]] (arXiv:2506.15130)
      - 4D Cyclic Quotients [[66, 6, 6]], [[90, 6, 7]], [[96, 6, 8]]
-  3. IBM Bivariate Bicycle (Bravyi et al., Nature 2024) Baselines (non-single-shot):
+  3. IBM Bivariate Bicycle (Bravyi et al., Nature 2024) Baselines:
      - IBM Gross [[144, 12, 12]] over Z_12 x Z_6
      - IBM BB    [[72,  12, 6]]  over Z_6 x Z_6
 """
@@ -318,9 +318,9 @@ def build_4d_koszul(name: str, group_name: str, l: int, m: int, polys: list[tupl
 
 
 def build_4d_koszul_216_12_12() -> Koszul4DCode:
-    """4D-Koszul [[216, 12, 12]] over Z_36: 4-cycles = 0, w_chk in {7, 8} (avg 7.50), meta_rk = 34/36."""
+    """4D-Koszul [[216, 12, d]], d in [8,12] over Z_36: 4-cycles = 0, w_chk in {7, 8} (avg 7.50), meta_rk = 34/36."""
     return build_4d_koszul(
-        name="4D-Koszul [[216,12,12]]",
+        name="4D-Koszul [[216,12,d]], d in [8,12]",
         group_name="Z_36",
         l=36,
         m=1,
@@ -329,9 +329,9 @@ def build_4d_koszul_216_12_12() -> Koszul4DCode:
 
 
 def build_4d_koszul_180_12_10() -> Koszul4DCode:
-    """4D-Koszul [[180, 12, 10]] over Z_30: 4-cycles = 0, w_chk in {7, 8} (avg 7.50), meta_rk = 28/30."""
+    """4D-Koszul [[180, 12, d]], d in [8,10] over Z_30: 4-cycles = 0, w_chk in {7, 8} (avg 7.50), meta_rk = 28/30."""
     return build_4d_koszul(
-        name="4D-Koszul [[180,12,10]]",
+        name="4D-Koszul [[180,12,d]], d in [8,10]",
         group_name="Z_30",
         l=30,
         m=1,
@@ -564,7 +564,7 @@ def build_ibm_gross_144_12_12() -> BivariateBicycleCode:
     """
     IBM Gross Code [[144, 12, 12]] (Bravyi et al., Nature 2024):
       Z_12 x Z_6, A = x^3 + y + y^2, B = y^3 + x + x^2.
-      Same n = 144 and k = 12 as 4D-Koszul [[144, 12, 8]], but NO metachecks / NO single-shot.
+      Same n = 144 and k = 12 as 4D-Koszul [[144, 12, 8]], using bivariate bicycle checks.
     """
     return _build_bb(
         name="IBM Gross [[144,12,12]]",

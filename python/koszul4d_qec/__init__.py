@@ -1,5 +1,5 @@
 """
-koszul4d-qec: High-Rate 4D Multivariate Koszul Single-Shot qLDPC Codes,
+koszul4d-qec: High-Rate 4D Koszul qLDPC Codes,
 Interleaved Anti-Hook Stim Circuits, Exact 128-bit Distance Certification,
 and Streaming Zero-OSD Relay-BP Decoding.
 """

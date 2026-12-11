@@ -68,8 +68,8 @@ def main():
 
     print("\nBaselines & Stim 1.16 Interleaved Schedule Determinism (X & Z, 200 shots, p=0):")
     checks = [
-        ("4D-Koszul [[216,12,12]] (Depth-12)", lambda b: build_depth12_koszul_stim(build_4d_koszul_216_12_12(), 2, 0.0, b)),
-        ("4D-Koszul [[180,12,10]] (Depth-12)", lambda b: build_depth12_koszul_stim(build_4d_koszul_180_12_10(), 2, 0.0, b)),
+        ("4D-Koszul [[216,12,d]], d in [8,12] (Depth-12)", lambda b: build_depth12_koszul_stim(build_4d_koszul_216_12_12(), 2, 0.0, b)),
+        ("4D-Koszul [[180,12,d]], d in [8,10] (Depth-12)", lambda b: build_depth12_koszul_stim(build_4d_koszul_180_12_10(), 2, 0.0, b)),
         ("4D-Koszul [[144,12,8]] (Depth-12)", lambda b: build_depth12_koszul_stim(build_4d_koszul_144_12_8(), 2, 0.0, b)),
         ("4D-Koszul [[126,12,7]] (Depth-12)", lambda b: build_depth12_koszul_stim(build_4d_koszul_126_12_7(), 2, 0.0, b)),
         ("MS 4D-Hadamard [[96,6,8]] (Depth-8)", lambda b: build_depth8_cubical_stim(build_ms_4d_hadamard_96_6_8(), 2, 0.0, b)),

@@ -37,9 +37,9 @@ def main():
     # Panel A: 50k-shot Live Stim 1.16 Logical Error Rate (AVX2 Zero-OSD Showdown)
     # -------------------------------------------------------------------------
     curves = [
-        (s02, "koszul216_full_avx2", "4D-Koszul [[216,12,12]] (D12, Full R=8 AVX2 Zero-OSD)",  "#1e3a8a", "*", "-",  2.4),
-        (s02, "koszul216_w3_avx2",   "4D-Koszul [[216,12,12]] (D12, Stream W=3 AVX2 Zero-OSD)"," #1d4ed8".strip(), "o", "-", 2.2),
-        (s02, "koszul180_w3_avx2",   "4D-Koszul [[180,12,10]] (D12, Stream W=3 AVX2 Zero-OSD)", "#0f766e", "s", "--", 2.0),
+        (s02, "koszul216_full_avx2", "Koszul n=216, full R=8", "#1e3a8a", "*", "-", 2.4),
+        (s02, "koszul216_w3_avx2", "Koszul n=216, stream W=3", "#1d4ed8", "o", "-", 2.2),
+        (s02, "koszul180_w3_avx2", "Koszul n=180, stream W=3", "#0f766e", "s", "--", 2.0),
         (s02, "koszul144_w2_avx2",   "4D-Koszul [[144,12,8]]  (D12, Stream W=2 AVX2 Zero-OSD)", "#0284c7", "^", "-",  2.0),
         (s02, "ms96_w2_avx2",        "MS 4D-Had [[96,6,8]]    (D8,  Stream W=2 AVX2 Zero-OSD)", "#d97706", "v", "--", 1.9),
         (s02, "gross144_w2_avx2",    "IBM Gross [[144,12,12]] (D7,  Stream W=2 AVX2 Zero-OSD)", "#dc2626", "X", ":",  2.0),
@@ -64,13 +64,13 @@ def main():
     ax1.set_yscale("log")
     ax1.set_xlabel("Physical gate-level depolarizing error rate $p$")
     ax1.set_ylabel(r"Logical error rate per qubit per round $\varepsilon_L$ (95% Wilson CI)")
-    ax1.set_title("A. 50,000-Shot Live Stim 1.16 Showdown (All 100% Zero-OSD AVX2)")
+    ax1.set_title("A. Logical error rates with AVX2 Zero-OSD")
     ax1.set_xticks([0.001, 0.0015, 0.002, 0.003])
     ax1.set_xticklabels(["0.0010", "0.0015", "0.0020", "0.0030"])
     ax1.set_ylim(3e-8, 6e-3)
     ax1.grid(True, which="both", linestyle=":", alpha=0.45)
     ax1.annotate(
-        "4D-Koszul [[216,12,12]] Full R=8:\n7.5x lower $\\varepsilon_L$ than IBM Gross R=12\n(0% OSD, 1.5x fewer rounds)",
+        "Koszul n=216, full R=8\n7.5x lower point estimate\nthan Gross full R=12",
         xy=(0.0020, 6.25e-7),
         xytext=(0.00208, 1.1e-7),
         arrowprops=dict(arrowstyle="->", color="#1e3a8a", lw=1.3, connectionstyle="arc3,rad=0.12"),
@@ -93,8 +93,8 @@ def main():
         ("IBM Gross [[144,12,12]]\nStream W=2", gp(s01, "gross144_stream_w2_zero",  0.0020)["lat_step_p99_us"],  gp(s02, "gross144_w2_avx2",   0.0020)["lat_step_p99_us"]),
         ("IBM Gross [[144,12,12]]\nFull R=12",  gp(s01, "gross144_full_r12_hybrid", 0.0020)["lat_block_p99_us"], gp(s02, "gross144_full_avx2", 0.0020)["lat_block_p99_us"]),
         ("4D-Koszul [[144,12,8]]\nStream W=2",  gp(s01, "koszul144_stream_w2_zero", 0.0020)["lat_step_p99_us"],  gp(s02, "koszul144_w2_avx2",  0.0020)["lat_step_p99_us"]),
-        ("4D-Koszul [[180,12,10]]\nFull R=8",   gp(s01, "gross144_full_r12_hybrid", 0.0020)["lat_block_p99_us"], gp(s02, "koszul180_full_avx2",0.0020)["lat_block_p99_us"]),
-        ("4D-Koszul [[216,12,12]]\nFull R=8",   gp(s01, "gross144_full_r12_hybrid", 0.0020)["lat_block_p99_us"], gp(s02, "koszul216_full_avx2",0.0020)["lat_block_p99_us"]),
+        ("4D-Koszul [[180,12,d]], d in [8,10]\nFull R=8",   gp(s01, "gross144_full_r12_hybrid", 0.0020)["lat_block_p99_us"], gp(s02, "koszul180_full_avx2",0.0020)["lat_block_p99_us"]),
+        ("4D-Koszul [[216,12,d]], d in [8,12]\nFull R=8",   gp(s01, "gross144_full_r12_hybrid", 0.0020)["lat_block_p99_us"], gp(s02, "koszul216_full_avx2",0.0020)["lat_block_p99_us"]),
     ]
 
     # Wait: for [[180]] and [[216]] don't borrow Gross serial bar — show 4 exact before/after pairs + [[180]]/[[216]] AVX2 cleanly!
@@ -103,8 +103,8 @@ def main():
         ("IBM Gross [[144,12,12]]\nStream W=2", gp(s01, "gross144_stream_w2_zero",  0.0020)["lat_step_p99_us"],  gp(s02, "gross144_w2_avx2",   0.0020)["lat_step_p99_us"]),
         ("IBM Gross [[144,12,12]]\nFull R=12",  gp(s01, "gross144_full_r12_hybrid", 0.0020)["lat_block_p99_us"], gp(s02, "gross144_full_avx2", 0.0020)["lat_block_p99_us"]),
         ("4D-Koszul [[144,12,8]]\nStream W=2",  gp(s01, "koszul144_stream_w2_zero", 0.0020)["lat_step_p99_us"],  gp(s02, "koszul144_w2_avx2",  0.0020)["lat_step_p99_us"]),
-        ("4D-Koszul [[180,12,10]]\nStream W=2", None,                                                             gp(s02, "koszul180_w2_avx2",  0.0020)["lat_step_p99_us"]),
-        ("4D-Koszul [[216,12,12]]\nFull R=8",   None,                                                             gp(s02, "koszul216_full_avx2",0.0020)["lat_block_p99_us"]),
+        ("Koszul n=180\nStream W=2", None, gp(s02, "koszul180_w2_avx2", 0.0020)["lat_step_p99_us"]),
+        ("Koszul n=216\nFull R=8", None, gp(s02, "koszul216_full_avx2", 0.0020)["lat_block_p99_us"]),
     ]
 
     y = np.arange(len(pairs_clean))
@@ -126,7 +126,7 @@ def main():
                      fontsize=8.1, fontweight="bold", color="#1e3a8a")
         else:
             ax2.barh(i, nv, height=h * 1.15, color="#0f766e", alpha=0.92,
-                     label="v0.2 New d=10-12 4D-Koszul (0% OSD)" if i == 4 else "")
+                     label="AVX2 on Koszul n=180, 216" if i == 4 else "")
             ax2.text(nv * 1.12, i, f"{nv/1000:.2f} ms (0% OSD)", va="center",
                      fontsize=8.1, fontweight="bold", color="#0f766e")
 
@@ -134,17 +134,17 @@ def main():
     ax2.set_yticklabels([p[0] for p in pairs_clean], fontsize=8.4)
     ax2.set_ylim(len(pairs_clean) - 0.4, -1.35)
     ax2.set_xlim(100, max(old_vals) * 14.0)
-    ax2.set_xlabel("Single-thread p99 decode latency at p = 0.0020 (microseconds, log scale)")
-    ax2.set_title("B. 8x-12x Tail-Latency Collapse via AVX2 Parallel-Ensemble (0% OSD)")
+    ax2.set_xlabel("Single-thread p99 at p = 0.002 (µs, log scale)")
+    ax2.set_title("B. Measured CPU tail latency")
     ax2.grid(True, axis="x", which="both", linestyle=":", alpha=0.45)
     ax2.legend(loc="upper right", fontsize=7.6, frameon=True, framealpha=0.95, edgecolor="#cbd5e1")
 
     fig.suptitle(
-        "koszul4d-qec v0.2.0: 4-Cycle-Free 4D-Koszul Codes (d=8..12) + AVX2 Zero-OSD Engine vs IBM Gross & Microsoft",
+        "Circuit-level decoding of Koszul4D, IBM Gross, and 4D Hadamard",
         fontsize=12.4, fontweight="bold", y=0.98,
     )
     plt.tight_layout(rect=[0, 0, 1, 0.94])
-    fig.savefig(out_path, dpi=300)
+    fig.savefig(out_path, dpi=300, bbox_inches="tight")
     print(f"Saved v0.2.0 figure to {out_path}")
 
 

@@ -1,7 +1,7 @@
 {
-  "title": "koszul4d-qec: 4D Multivariate Koszul Single-Shot qLDPC Codes & Streaming Zero-OSD Relay-BP",
+  "title": "koszul4d-qec: 4D Koszul qLDPC Codes & Streaming Zero-OSD Relay-BP",
   "upload_type": "software",
-  "description": "Open-source C++20/Python/Stim 1.16 library implementing high-rate k=12 4D Multivariate Koszul single-shot qLDPC codes (including 4-cycle-free [[144,12,8]] and [[126,12,7]]), exact 128-bit MITM distance certification, interleaved anti-hook circuits (Depth-8 and Depth-12), and streaming Zero-OSD Relay-BP decoding benchmarked against Microsoft 4D-Hadamard [[96,6,8]] and IBM Gross [[144,12,12]].",
+  "description": "Open-source C++20/Python/Stim 1.16 library implementing high-rate k=12 4D Koszul qLDPC codes with two-sided metachecks (including 4-cycle-free [[144,12,8]] and [[126,12,7]]), exact 128-bit MITM distance certification, interleaved circuits (Depth-8 and Depth-12), and streaming Zero-OSD Relay-BP decoding benchmarked against Microsoft 4D-Hadamard [[96,6,8]] and IBM Gross [[144,12,12]].",
   "creators": [
     {
       "name": "Sampaio, Joao Vitor"
@@ -11,7 +11,7 @@
   "keywords": [
     "quantum error correction",
     "qLDPC",
-    "single-shot error correction",
+    "syndrome metachecks",
     "Koszul complex",
     "Relay-BP",
     "Stim"

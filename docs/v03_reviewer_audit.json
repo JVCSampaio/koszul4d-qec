@@ -414,7 +414,7 @@
       ]
     },
     "koszul180_w3_si1000": {
-      "label": "4D-Koszul [[180,12,10]] (D12, W=3, SI1000)",
+      "label": "4D-Koszul [[180,12,d]], d in [8,10] (D12, W=3, SI1000)",
       "points": [
         {
           "mode": "streaming_W3_R8_simd8_zero_osd",

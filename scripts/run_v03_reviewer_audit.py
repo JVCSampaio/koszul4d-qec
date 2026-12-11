@@ -412,7 +412,7 @@ def main():
     part_c_targets = [
         ("koszul144_w2_si1000",   "4D-Koszul [[144,12,8]] (D12, W=2, SI1000)", lambda p: build_depth12_koszul_stim(c144, 8, p, "X", "si1000"), 12, 8, "stream", 2),
         ("koszul144_w3_si1000",   "4D-Koszul [[144,12,8]] (D12, W=3, SI1000)", lambda p: build_depth12_koszul_stim(c144, 8, p, "X", "si1000"), 12, 8, "stream", 3),
-        ("koszul180_w3_si1000",   "4D-Koszul [[180,12,10]] (D12, W=3, SI1000)",lambda p: build_depth12_koszul_stim(c180, 8, p, "X", "si1000"), 12, 8, "stream", 3),
+        ("koszul180_w3_si1000",   "4D-Koszul [[180,12,d]], d in [8,10] (D12, W=3, SI1000)",lambda p: build_depth12_koszul_stim(c180, 8, p, "X", "si1000"), 12, 8, "stream", 3),
         ("ms96_w2_si1000",        "MS [[96,6,8]] (D8, W=2, SI1000)",           lambda p: build_depth8_cubical_stim(ms96, 8, p, "X", "si1000"),  6, 8, "stream", 2),
         ("gross144_w2_si1000",    "IBM Gross [[144,12,12]] (D7, W=2, SI1000)", lambda p: build_depth7_bb_stim(gross, 12, p, "X", "si1000"),   12, 12, "stream", 2),
         ("gross144_full_si1000",  "IBM Gross [[144,12,12]] (D7, R=12, SI1000)",lambda p: build_depth7_bb_stim(gross, 12, p, "X", "si1000"),   12, 12, "full", None),

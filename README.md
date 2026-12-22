@@ -5,6 +5,19 @@
 [![CI](https://github.com/JVCSampaio/koszul4d-qec/actions/workflows/ci.yml/badge.svg)](https://github.com/JVCSampaio/koszul4d-qec/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
+### How to read the results
+
+| Evidence | Scope |
+| --- | --- |
+| Algebraic result | The AMC dimension formula cited below gives 12 logical qubits for each of the four instances. |
+| Computational certificates | The 126- and 144-qubit codes have exact distances 7 and 8. For 180 and 216 qubits, the certificates give intervals of 8–10 and 8–12. |
+| Simulation | Logical failure rates depend on the circuit, noise model, decoder and sampling budget. |
+| CPU measurements | The streaming comparison times BpLsdDecoder from Python and AVX2 inside C++. Different call overheads limit direct speedup claims. |
+
+[Software citation](CITATION.cff) · [Audit data](docs/v03_reviewer_audit.json)
+
+### Construction and benchmarks
+
 The main benchmarks cover up to 50,000 shots per point under uniform circuit-level depolarizing noise. The additional audit covers SI1000 noise, the external BpLsdDecoder baseline, and the INT6 behavioral model.
 1. **Four cyclic level-2 AMC instances in Koszul form.** The selected $(3,3,2,2)$ polynomial supports give zero Tanner-graph 4-cycles in both check matrices, stabilizer weights 7 and 8, adjacent metachecks in both sectors, and 12-layer interleaved CNOT extraction. Statement 2 of the [AMC paper](https://doi.org/10.1103/mj28-925w) gives $k=6\deg h=12$, where $h=1+x+x^2$ for all four instances. [Mian, Gwilliam, and Krastanov](https://arxiv.org/abs/2601.18879v3) give the general Koszul–AMC equivalence. The exact distances are 7 and 8 for 126 and 144 qubits. The certified intervals are [8,10] for 180 qubits and [8,12] for 216 qubits.
 2. **An eight-lane AVX2 Relay-BP decoder with guided decimation.** The circuit-level benchmarks cover full-block decoding and streaming with windows of two or three detector layers. The benchmarked AVX2 implementation uses no OSD fallback.
@@ -13,7 +26,7 @@ The main benchmarks cover up to 50,000 shots per point under uniform circuit-lev
 
 A separate single-round feedback experiment on the $[[144,12,8]]$ code used one noisy extraction per decision across 100 rounds at circuit noise $p=0.001$. The INT6 metacheck-guidance heuristic increased the round-100 failures from 234 to 258 in the X-check sector and from 288 to 314 in the Z-check sector, out of 512 matched trajectories per sector. A family-level soundness or confinement guarantee remains open. [Experimental settings and counts](docs/single_round_feedback.json)
 
-![koszul4d-qec v0.2.0 50k-Shot Showdown](docs/benchmark_v02_avx2_showdown.png)
+![koszul4d-qec v0.2.0 50k-Shot Comparative Benchmark](docs/benchmark_v02_avx2_showdown.png)
 
 ---
 
@@ -173,7 +186,7 @@ PYTHONPATH=python python -m unittest discover -s tests -v
 PYTHONPATH=python python scripts/verify_all_fast.py
 ```
 
-### 3. Reproduce the 50,000-Shot Showdown & Figures
+### 3. Reproduce the 50,000-Shot Comparative Benchmark & Figures
 ```bash
 PYTHONPATH=python python scripts/run_v02_avx2_showdown.py
 python scripts/generate_plots.py

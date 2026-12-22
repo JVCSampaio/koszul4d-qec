@@ -8,6 +8,7 @@ authors:
     orcid: "https://orcid.org/0009-0007-5090-0524"
 repository-code: "https://github.com/JVCSampaio/koszul4d-qec"
 license: Apache-2.0
+doi: "10.5281/zenodo.25004501"
 version: "0.3.1"
 date-released: "2026-12-09"
 keywords:

@@ -1,11 +1,36 @@
 # koszul4d-qec
 
-**4-cycle-free 4D Koszul qLDPC codes and short-window AVX2 Zero-OSD decoding.**
+How much syndrome history does a decoder need? This project tests a short-window AVX2 decoder on four 4D Koszul quantum LDPC codes. Each encodes 12 logical qubits and has a Tanner graph without four-cycles.
 
 [![CI](https://github.com/JVCSampaio/koszul4d-qec/actions/workflows/ci.yml/badge.svg)](https://github.com/JVCSampaio/koszul4d-qec/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-### How to read the results
+## Quick start
+
+From the repository root, build the C++20 engine and run the fast checks. These commands cover the unit tests, algebraic checks and Stim determinism. The larger simulations are [separate](#reproduce-the-benchmarks).
+
+**Linux or macOS**
+
+```bash
+python3 -m pip install numpy stim matplotlib
+make
+PYTHONPATH=python python3 -m unittest discover -s tests -v
+PYTHONPATH=python python3 scripts/verify_all_fast.py
+```
+
+**Windows PowerShell**
+
+```powershell
+python -m pip install numpy stim matplotlib
+.\build_windows.ps1
+$env:PYTHONPATH = "python"
+python -m unittest discover -s tests -v
+python scripts/verify_all_fast.py
+```
+
+The x86-64 build uses AVX2 and FMA. ARM64 uses the portable implementation.
+
+## How to read the results
 
 | Evidence | Scope |
 | --- | --- |
@@ -165,28 +190,10 @@ Under realistic superconducting `SI1000`, idle decoherence during CNOT ticks dro
 
 ---
 
-## Quick Start & Reproducibility
+## Reproduce the benchmarks
 
-### 1. Build the Native C++20 Engine (AVX2+FMA on x86-64, Portable on ARM64)
-**Linux / macOS:**
-```bash
-pip install numpy stim matplotlib
-make
-```
+After the [quick start](#quick-start), run the 50,000-shot comparison and regenerate its figures.
 
-**Windows (PowerShell):**
-```powershell
-pip install numpy stim matplotlib
-.\build_windows.ps1
-```
-
-### 2. Verify All Algebraic Proofs, Unit Tests & Stim Determinism (~5s)
-```bash
-PYTHONPATH=python python -m unittest discover -s tests -v
-PYTHONPATH=python python scripts/verify_all_fast.py
-```
-
-### 3. Reproduce the 50,000-Shot Comparative Benchmark & Figures
 ```bash
 PYTHONPATH=python python scripts/run_v02_avx2_showdown.py
 python scripts/generate_plots.py
